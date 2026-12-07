@@ -1,0 +1,217 @@
+{
+  "app": "HYBRID CAMP",
+  "schemaVersion": 1,
+  "description": "HYBRID CAMP Hoca Stüdyosu toplu özel hareket ve hoca videosu içe aktarım şablonu. 'movements' dizisine kendi özel hareketlerinizi ekleyebilir, 'videoOverrides' nesnesiyle mevcut 40 harekete toplu MP4 veya YouTube bağlantısı tanımlayabilirsiniz.",
+  "movements": [
+    {
+      "id": "devils-press",
+      "name": "Devil's Press",
+      "turkishSubtitle": "Çift Dumbbell Burpee + Baş Üstü Koparma",
+      "modality": "weightlifting",
+      "difficultyBase": "intermediate",
+      "equipment": ["dumbbell"],
+      "primaryMuscles": ["Tam Vücut", "Omuz", "Kalça (Gluteus)", "Core"],
+      "secondaryMuscles": ["Göğüs", "Triceps", "Hamstring"],
+      "sensitivitySafe": [],
+      "summary": "İki dumbbell üzerinde yapılan şınav-burpee kombinasyonunun ardından ağırlıkları tek hamlede baş üstüne kilitlediğin yüksek nabızlı tüm vücut Metcon hareketi.",
+      "steps": [
+        {
+          "phase": "1. Burpee İnişi",
+          "instruction": "İki dumbbell elinde olacak şekilde göğsünü yere indirerek burpee yap, bileklerini nötr konumda tut."
+        },
+        {
+          "phase": "2. Geniş Ayak Çıkışı",
+          "instruction": "Ayaklarını dumbbell'ların dışına geniş açıyla topla, ağırlığı topuklara aktar ve sırtını düzleştir."
+        },
+        {
+          "phase": "3. Çift Baş Üstü Kilit",
+          "instruction": "Kalçayı patlayıcı biçimde uzatarak iki dumbbell'ı bacak arasından tek hamlede baş üstüne savur ve kilitle."
+        }
+      ],
+      "cues": [
+        "Çekiş öncesi sırtı mutlaka düzleştir",
+        "Dumbbell'ları kalçaya yakın savur, savrulmayı kontrol et",
+        "Baş üstünde pazıları kulak hizasında tam kilitle"
+      ],
+      "commonFaults": [
+        {
+          "fault": "Çekiş sırasında belin yuvarlanması",
+          "fix": "Ayakları dumbbell'ların yanına geniş yerleştir, göğsü aç ve çekişten önce sırtı kilitle."
+        },
+        {
+          "fault": "Kollarla erken çekip ağırlığı önden kavisli kaldırmak",
+          "fix": "Dumbbell'ları bacak arasından kalça patlamasıyla hızlandır, kollar yalnızca yönlendirsin."
+        }
+      ],
+      "media": {
+        "animationKey": "db_snatch",
+        "animationPhases": ["Burpee İnişi", "Geniş Çıkış", "Baş Üstü Kilit"],
+        "coachNote": "45° ön-yan açı; kalça patlaması ve baş üstü kilit net görünmeli"
+      },
+      "levelGuide": {
+        "beginner": {
+          "variationName": "Tek Dumbbell Devil's Press",
+          "suggestedWeightKg": { "male": 10, "female": 6 },
+          "repRange": "6–8 tekrar",
+          "recommendedSets": "3 set",
+          "recommendedRestSec": 90,
+          "notes": "Önce tek kolla burpee-koparma akışını ve düz sırt pozisyonunu oturt."
+        },
+        "intermediate": {
+          "variationName": "Çift Dumbbell Devil's Press (Orta Yük)",
+          "suggestedWeightKg": { "male": 15, "female": 10 },
+          "repRange": "8–10 tekrar",
+          "recommendedSets": "3–4 set",
+          "recommendedRestSec": 90,
+          "notes": "Sabit nefes ritmi kur; her tekrarın tepesinde nefes ver."
+        },
+        "experienced": {
+          "variationName": "Rx Çift Dumbbell Devil's Press (2×22.5 / 2×15 kg)",
+          "suggestedWeightKg": { "male": 22.5, "female": 15 },
+          "repRange": "10–12 tekrar",
+          "recommendedSets": "4 set veya Metcon içi",
+          "recommendedRestSec": 75,
+          "notes": "Dumbbell'ları omuzdan direkt yere indirerek geçiş süresini kısalt."
+        },
+        "expert": {
+          "variationName": "Ağır Çift Dumbbell Devil's Press (2×27.5 / 2×17.5 kg)",
+          "suggestedWeightKg": { "male": 27.5, "female": 17.5 },
+          "repRange": "12–15 tekrar",
+          "recommendedSets": "4–5 set veya yüksek yoğunluklu Metcon",
+          "recommendedRestSec": 60,
+          "notes": "Yüksek yorgunluk altında kalça sürücüsü ve çekirdek kilidini koru."
+        }
+      },
+      "substitutions": [
+        {
+          "reason": "Çift dumbbell yok",
+          "alternativeMovementId": "dumbbell-snatch",
+          "note": "Tek dumbbell ile değişmeli Burpee + Dumbbell Snatch kombinasyonu uygula."
+        },
+        {
+          "reason": "Ekipmansız ortam",
+          "alternativeMovementId": "burpee",
+          "note": "Yüksek tempo Burpee ile benzer metabolik uyaranı yakala."
+        }
+      ],
+      "trackOneRepMax": false,
+      "isCustom": true
+    },
+    {
+      "id": "strict-press",
+      "name": "Strict Press",
+      "turkishSubtitle": "Barbell Katı Baş Üstü İtiş (Shoulder Press)",
+      "modality": "weightlifting",
+      "difficultyBase": "beginner",
+      "equipment": ["barbell"],
+      "primaryMuscles": ["Deltoid (Omuz)", "Triceps", "Üst Göğüs", "Core"],
+      "secondaryMuscles": ["Trapez", "Serratus Anterior", "Gluteus"],
+      "sensitivitySafe": ["knee_friendly"],
+      "summary": "Bacak ve kalça momentumu olmadan yalnızca üst vücut gücüyle barı ön omuz rafından baş üstü kilidine iten temel kuvvet hareketi.",
+      "steps": [
+        {
+          "phase": "1. Front Rack Kurulumu",
+          "instruction": "Barı omuz genişliğinin hemen dışından tam kavra; dirsekler barın hafif önünde, bilekler dik ve göğüs açık olsun."
+        },
+        {
+          "phase": "2. Dikey İtiş",
+          "instruction": "Kalça ve karın kaslarını kilitle, çeneyi hafifçe geri çekerek barı düz dikey çizgide yukarı it."
+        },
+        {
+          "phase": "3. Baş Üstü Kilit",
+          "instruction": "Bar alnı geçince başı hafifçe öne pencereden uzat, dirsekleri tam kilitle ve omuzları aktif olarak yukarı it."
+        }
+      ],
+      "cues": [
+        "Kalça ve karın tüm tekrar boyunca kilitli kalsın",
+        "Bar burnunun önünden düz çizgide yükselsin",
+        "Tepede kaburgaları aşağıda tut, omuzları aktif it"
+      ],
+      "commonFaults": [
+        {
+          "fault": "İtiş sırasında belin aşırı geriye bükülmesi",
+          "fix": "Kaburgaları aşağı çek, gluteus kaslarını sık ve ağırlığı form bozulmayan seviyeye düşür."
+        },
+        {
+          "fault": "Barın öne doğru kavis çizerek uzaklaşması",
+          "fix": "İtiş başında çeneyi hafifçe geri al ve barı yüzüne yakın düz dikey eksende sür."
+        }
+      ],
+      "media": {
+        "animationKey": "push_press",
+        "animationPhases": ["Front Rack", "Dikey İtiş", "Baş Üstü Kilit"],
+        "coachNote": "45° ön-yan açı; bel nötrlüğü ve baş üstü pencere pozisyonu net olmalı"
+      },
+      "levelGuide": {
+        "beginner": {
+          "variationName": "Boş Bar veya Dumbbell Strict Press",
+          "suggestedWeightKg": { "male": 20, "female": 15 },
+          "repRange": "8–10 tekrar",
+          "recommendedSets": "3–4 set",
+          "recommendedRestSec": 120,
+          "notes": "Bel çukurunu artırmadan düz dikey bar yolunu öğren."
+        },
+        "intermediate": {
+          "variationName": "Barbell Strict Press (%65–75 1RM)",
+          "suggestedWeightKg": { "male": 40, "female": 25 },
+          "repRange": "5–8 tekrar",
+          "recommendedSets": "4 set",
+          "recommendedRestSec": 120,
+          "notes": "Her tekrarda omuzlara kontrollü iniş ve tam baş üstü kilit uygula."
+        },
+        "experienced": {
+          "variationName": "Barbell Strict Press (%75–85 1RM)",
+          "suggestedWeightKg": { "male": 55, "female": 35 },
+          "repRange": "3–5 tekrar",
+          "recommendedSets": "5 set",
+          "recommendedRestSec": 150,
+          "notes": "Push Press ve Jerk tavanını yükselten temel üst vücut kuvvet bloğu."
+        },
+        "expert": {
+          "variationName": "Ağır Barbell Strict Press (%85–92 1RM)",
+          "suggestedWeightKg": { "male": 70, "female": 45 },
+          "repRange": "1–3 tekrar",
+          "recommendedSets": "5–6 set",
+          "recommendedRestSec": 180,
+          "notes": "Her tekrar öncesi sabit nefes kilidi (bracing) ve patlayıcı çıkış."
+        }
+      },
+      "substitutions": [
+        {
+          "reason": "Barbell yok / Ev ortamı",
+          "alternativeMovementId": "push-up",
+          "note": "Pike Push-Up veya çift dumbbell oturarak Strict Press uygula."
+        },
+        {
+          "reason": "Daha yüksek hacimli Metcon uyarlaması",
+          "alternativeMovementId": "push-press",
+          "note": "Bacak desteğiyle Push Press'e geçerek metabolik ritmi koru."
+        }
+      ],
+      "trackOneRepMax": true,
+      "isCustom": true
+    }
+  ],
+  "videoOverrides": {
+    "back-squat": {
+      "videoUrl": "https://cdn.orneksalon.com/videolar/back-squat.mp4",
+      "coachNote": "45° ön-yan açı · 60 fps sessiz döngü klip",
+      "updatedAt": "2026-01-15T09:00:00.000Z"
+    },
+    "deadlift": {
+      "videoUrl": "https://www.youtube.com/watch?v=ORNEK_VIDEO_ID",
+      "coachNote": "90° yan profil · Kalça menteşesi ve sırt kilidi vurgusu",
+      "updatedAt": "2026-01-15T09:00:00.000Z"
+    },
+    "thruster": {
+      "videoUrl": "https://cdn.orneksalon.com/videolar/thruster.mp4",
+      "coachNote": "45° ön-yan açı · Baş üstü tam kilit kadrajda",
+      "updatedAt": "2026-01-15T09:00:00.000Z"
+    },
+    "pull-up": {
+      "videoUrl": "https://cdn.orneksalon.com/videolar/pull-up.mp4",
+      "coachNote": "45° ön-yan açı · Strict ve kipping geçiş örneği",
+      "updatedAt": "2026-01-15T09:00:00.000Z"
+    }
+  }
+}

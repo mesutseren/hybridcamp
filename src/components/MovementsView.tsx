@@ -1,0 +1,618 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Search,
+  X,
+  CheckCircle2,
+  AlertTriangle,
+  ArrowRightLeft,
+  Video,
+  Trash2,
+  ShieldCheck,
+  Clock,
+  ExternalLink,
+} from 'lucide-react';
+import { MOVEMENTS, MOVEMENT_MAP } from '../data/movements';
+import { buildYouTubeSearchUrl } from '../config/media';
+import {
+  EQUIPMENT_LABELS,
+  LEVEL_META,
+  MODALITY_META,
+} from '../types/training';
+import type {
+  CoachVideoOverride,
+  EquipmentId,
+  Level,
+  Modality,
+  Movement,
+  SensitivityTag,
+  UserPreferences,
+} from '../types/training';
+import { formatRestReadable, formatWeightValue } from '../utils/units';
+import { MovementAnimation } from './MovementAnimation';
+
+const LEVELS: Level[] = ['beginner', 'intermediate', 'experienced', 'expert'];
+
+const SENSITIVITY_OPTIONS: { id: SensitivityTag; label: string }[] = [
+  { id: 'knee_friendly', label: 'Diz Dostu' },
+  { id: 'shoulder_friendly', label: 'Omuz Dostu' },
+  { id: 'back_friendly', label: 'Bel Dostu' },
+];
+
+interface MovementDetailModalProps {
+  movement: Movement;
+  movementMap?: Record<string, Movement>;
+  preferences: UserPreferences;
+  coachVideos: Record<string, CoachVideoOverride>;
+  onSaveCoachVideo: (movementId: string, override: CoachVideoOverride | null) => void;
+  onSelectMovement: (movement: Movement) => void;
+  onClose: () => void;
+}
+
+export const MovementDetailModal: React.FC<MovementDetailModalProps> = ({
+  movement,
+  movementMap,
+  preferences,
+  coachVideos,
+  onSaveCoachVideo,
+  onSelectMovement,
+  onClose,
+}) => {
+  const existingOverride = coachVideos[movement.id];
+  const [showVideoForm, setShowVideoForm] = useState(false);
+  const [videoInput, setVideoInput] = useState(existingOverride?.videoUrl ?? '');
+  const [coachNoteInput, setCoachNoteInput] = useState(existingOverride?.coachNote ?? '');
+
+  const handleSaveVideo = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = videoInput.trim();
+    if (!cleaned) {
+      onSaveCoachVideo(movement.id, null);
+    } else {
+      onSaveCoachVideo(movement.id, {
+        videoUrl: cleaned,
+        coachNote: coachNoteInput.trim() || undefined,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    setShowVideoForm(false);
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={movement.name}>
+      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <div>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+              <span className="tag tag-accent">
+                {MODALITY_META[movement.modality].code} · {MODALITY_META[movement.modality].label}
+              </span>
+              {movement.equipment.map((eq) => (
+                <span key={eq} className="tag">
+                  {EQUIPMENT_LABELS[eq]}
+                </span>
+              ))}
+            </div>
+            <h2 style={{ fontSize: '2rem', fontWeight: 800, textTransform: 'uppercase' }}>
+              {movement.name}
+            </h2>
+            <div className="muted">{movement.turkishSubtitle}</div>
+          </div>
+
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Kapat">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="movement-detail-grid">
+          {/* Sol Sütun: Animasyon / Hoca Videosu + Kaslar + Video Ekleme */}
+          <div className="stack">
+            <MovementAnimation
+              media={movement.media}
+              movementId={movement.id}
+              mediaBaseUrl={preferences.mediaBaseUrl}
+              coachOverride={existingOverride}
+              movementName={movement.name}
+            />
+
+            <div className="surface-elevated" style={{ padding: 14 }}>
+              <div className="row-between" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
+                <span className="field-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Video size={14} /> Hoca Videosu Slotu
+                </span>
+                <div className="row" style={{ gap: 6 }}>
+                  <a
+                    href={buildYouTubeSearchUrl(movement.name)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-secondary btn-sm"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <ExternalLink size={12} /> YouTube’da Ara
+                  </a>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      setVideoInput(existingOverride?.videoUrl ?? '');
+                      setCoachNoteInput(existingOverride?.coachNote ?? '');
+                      setShowVideoForm((v) => !v);
+                    }}
+                  >
+                    {existingOverride ? 'Düzenle' : 'Video Ekle'}
+                  </button>
+                </div>
+              </div>
+
+              {!showVideoForm ? (
+                <p className="text-xs muted" style={{ margin: 0 }}>
+                  {existingOverride
+                    ? `Kayıtlı video aktif.${existingOverride.coachNote ? ` Not: ${existingOverride.coachNote}` : ''}`
+                    : 'Şu an temsili animasyon gösteriliyor. Hocadan MP4 veya YouTube linki aldığında buraya ekleyerek doğrudan video oynatabilirsin.'}
+                </p>
+              ) : (
+                <form className="stack-sm" onSubmit={handleSaveVideo} style={{ marginTop: 10 }}>
+                  <input
+                    type="url"
+                    className="input"
+                    placeholder="https://youtube.com/watch?v=... veya .mp4 linki"
+                    value={videoInput}
+                    onChange={(e) => setVideoInput(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="Opsiyonel hoca notu (örn. 45° yan açı)"
+                    value={coachNoteInput}
+                    onChange={(e) => setCoachNoteInput(e.target.value)}
+                  />
+                  <div className="row" style={{ gap: 8 }}>
+                    <button type="submit" className="btn btn-primary btn-sm">
+                      Kaydet
+                    </button>
+                    {existingOverride && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => {
+                          onSaveCoachVideo(movement.id, null);
+                          setVideoInput('');
+                          setCoachNoteInput('');
+                          setShowVideoForm(false);
+                        }}
+                      >
+                        <Trash2 size={13} /> Kaldır
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+            </div>
+
+            <div className="surface-elevated" style={{ padding: 14 }}>
+              <div className="field-label" style={{ marginBottom: 8 }}>
+                Hedef Kas Grupları
+              </div>
+              <div className="chip-row" style={{ marginBottom: 8 }}>
+                {movement.primaryMuscles.map((m) => (
+                  <span key={m} className="tag tag-accent">
+                    {m}
+                  </span>
+                ))}
+              </div>
+              {movement.secondaryMuscles.length > 0 && (
+                <div className="chip-row">
+                  {movement.secondaryMuscles.map((m) => (
+                    <span key={m} className="tag">
+                      {m}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Sağ Sütun: Adım Adım Yapılış, İpuçları, Hatalar, 4 Seviye Tablosu, Alternatifler */}
+          <div className="stack">
+            <p style={{ margin: 0 }}>{movement.summary}</p>
+
+            {/* Adım Adım Yapılış */}
+            <div>
+              <h3 style={{ fontSize: '1.15rem', marginBottom: 10, textTransform: 'uppercase' }}>
+                Adım Adım Yapılış
+              </h3>
+              <div className="stack-sm">
+                {movement.steps.map((step) => (
+                  <div
+                    key={step.phase}
+                    className="surface-elevated"
+                    style={{ padding: '10px 13px' }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 3 }}>
+                      {step.phase}
+                    </div>
+                    <div className="text-sm muted">{step.instruction}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Koç İpuçları ve Sık Hatalar */}
+            <div className="grid-2">
+              <div className="surface-elevated" style={{ padding: 14 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontWeight: 700,
+                    fontSize: '0.86rem',
+                    color: 'var(--work)',
+                    marginBottom: 8,
+                  }}
+                >
+                  <CheckCircle2 size={15} /> Koç İpuçları
+                </div>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                  {movement.cues.map((cue) => (
+                    <li key={cue} style={{ marginBottom: 4 }}>
+                      {cue}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="surface-elevated" style={{ padding: 14 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontWeight: 700,
+                    fontSize: '0.86rem',
+                    color: 'var(--gold)',
+                    marginBottom: 8,
+                  }}
+                >
+                  <AlertTriangle size={15} /> Sık Hatalar & Düzeltme
+                </div>
+                <div className="stack-sm">
+                  {movement.commonFaults.map((item) => (
+                    <div key={item.fault} className="text-xs">
+                      <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                        • {item.fault}
+                      </div>
+                      <div className="muted">→ {item.fix}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* 4 Seviyeli Ölçekleme Tablosu */}
+            <div>
+              <h3 style={{ fontSize: '1.15rem', marginBottom: 10, textTransform: 'uppercase' }}>
+                4 Seviye Ölçekleme · Set · Ağırlık · Dinlenme
+              </h3>
+              <div className="surface-elevated" style={{ overflowX: 'auto' }}>
+                <table className="scaling-table">
+                  <thead>
+                    <tr>
+                      <th>Seviye</th>
+                      <th>Varyasyon</th>
+                      <th>Set / Tekrar</th>
+                      <th>Önerilen Ağırlık</th>
+                      <th>Dinlenme</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {LEVELS.map((lvl) => {
+                      const guide = movement.levelGuide[lvl];
+                      const isCurrent = preferences.level === lvl;
+                      const weightVal = guide.suggestedWeightKg
+                        ? formatWeightValue(
+                            preferences.gender === 'male'
+                              ? guide.suggestedWeightKg.male
+                              : guide.suggestedWeightKg.female,
+                            preferences.unit
+                          )
+                        : 'Vücut Ağırlığı';
+                      return (
+                        <tr key={lvl} className={isCurrent ? 'current-level' : ''}>
+                          <td>
+                            <div style={{ fontWeight: 700 }}>{LEVEL_META[lvl].label}</div>
+                            {isCurrent && (
+                              <span className="text-xs" style={{ color: 'var(--accent)', fontWeight: 700 }}>
+                                Seçili Seviye
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 600 }}>{guide.variationName}</div>
+                            <div className="text-xs muted">{guide.notes}</div>
+                          </td>
+                          <td className="font-mono text-xs">
+                            <div>{guide.recommendedSets}</div>
+                            <div>{guide.repRange}</div>
+                          </td>
+                          <td className="font-mono text-xs" style={{ color: 'var(--gold)' }}>
+                            {weightVal}
+                          </td>
+                          <td className="font-mono text-xs" style={{ color: 'var(--rest)' }}>
+                            {formatRestReadable(guide.recommendedRestSec)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Alternatif Hareketler */}
+            {movement.substitutions.length > 0 && (
+              <div>
+                <h3
+                  style={{
+                    fontSize: '1.05rem',
+                    marginBottom: 8,
+                    textTransform: 'uppercase',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <ArrowRightLeft size={15} /> Ekipman / Hassasiyet Alternatifleri
+                </h3>
+                <div className="stack-sm">
+                  {movement.substitutions.map((sub) => {
+                    const alt = (movementMap ?? MOVEMENT_MAP)[sub.alternativeMovementId];
+                    return (
+                      <div
+                        key={`${sub.reason}-${sub.alternativeMovementId}`}
+                        className="surface-elevated row-between"
+                        style={{ padding: '10px 13px', flexWrap: 'wrap' }}
+                      >
+                        <div>
+                          <div className="text-xs" style={{ fontWeight: 700, color: 'var(--accent)' }}>
+                            {sub.reason}
+                          </div>
+                          <div className="text-sm">{sub.note}</div>
+                        </div>
+                        {alt && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => onSelectMovement(alt)}
+                          >
+                            {alt.name} İncele
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface MovementsViewProps {
+  allMovements?: Movement[];
+  movementMap?: Record<string, Movement>;
+  preferences: UserPreferences;
+  coachVideos: Record<string, CoachVideoOverride>;
+  onSaveCoachVideo: (movementId: string, override: CoachVideoOverride | null) => void;
+  selectedMovement: Movement | null;
+  onSelectMovement: (movement: Movement | null) => void;
+}
+
+export const MovementsView: React.FC<MovementsViewProps> = ({
+  allMovements = MOVEMENTS,
+  movementMap = MOVEMENT_MAP,
+  preferences,
+  coachVideos,
+  onSaveCoachVideo,
+  selectedMovement,
+  onSelectMovement,
+}) => {
+  const [query, setQuery] = useState('');
+  const [modalityFilter, setModalityFilter] = useState<Modality | 'all'>('all');
+  const [equipmentFilter, setEquipmentFilter] = useState<EquipmentId | 'all'>('all');
+  const [sensitivityFilter, setSensitivityFilter] = useState<SensitivityTag | 'all'>('all');
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return allMovements.filter((m) => {
+      if (modalityFilter !== 'all' && m.modality !== modalityFilter) return false;
+      if (equipmentFilter !== 'all' && !m.equipment.includes(equipmentFilter)) return false;
+      if (sensitivityFilter !== 'all' && !m.sensitivitySafe.includes(sensitivityFilter)) return false;
+      if (!q) return true;
+      return (
+        m.name.toLowerCase().includes(q) ||
+        m.turkishSubtitle.toLowerCase().includes(q) ||
+        m.primaryMuscles.some((mus) => mus.toLowerCase().includes(q)) ||
+        m.summary.toLowerCase().includes(q)
+      );
+    });
+  }, [allMovements, query, modalityFilter, equipmentFilter, sensitivityFilter]);
+
+  return (
+    <section>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Hareket Kütüphanesi</h1>
+          <p className="page-subtitle">
+            Olimpik halter, jimnastik ve kondisyon hareketlerinin adım adım yapılışı, 4 seviyeli
+            ölçekleme ağırlıkları, dinlenme önerileri ve temsili animasyonları.
+          </p>
+        </div>
+        <div className="tag">
+          Gösterilen: {filtered.length} / {allMovements.length} hareket
+        </div>
+      </div>
+
+      {/* Arama ve Modalite Filtreleri */}
+      <div className="filter-bar">
+        <div className="search-wrap">
+          <Search size={16} />
+          <input
+            id="movement-search"
+            type="text"
+            className="input"
+            placeholder="Hareket, Türkçe ad veya kas grubu ara (örn. Squat, Omuz, Barfiks)..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+
+        <select
+          className="select"
+          style={{ width: 'auto', minWidth: 175 }}
+          value={equipmentFilter}
+          onChange={(e) => setEquipmentFilter(e.target.value as EquipmentId | 'all')}
+          aria-label="Ekipman filtresi"
+        >
+          <option value="all">Tüm Ekipmanlar</option>
+          {(Object.keys(EQUIPMENT_LABELS) as EquipmentId[]).map((eq) => (
+            <option key={eq} value={eq}>
+              {EQUIPMENT_LABELS[eq]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="row-between" style={{ flexWrap: 'wrap', marginBottom: 20, gap: 10 }}>
+        <div className="chip-row">
+          <button
+            type="button"
+            className={`chip ${modalityFilter === 'all' ? 'active' : ''}`}
+            onClick={() => setModalityFilter('all')}
+          >
+            Tümü
+          </button>
+          {(Object.keys(MODALITY_META) as Modality[]).map((mod) => (
+            <button
+              key={mod}
+              type="button"
+              className={`chip ${modalityFilter === mod ? 'active' : ''}`}
+              onClick={() => setModalityFilter(mod)}
+            >
+              {MODALITY_META[mod].code} · {MODALITY_META[mod].label}
+            </button>
+          ))}
+        </div>
+
+        <div className="chip-row">
+          <span className="text-xs muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <ShieldCheck size={14} /> Hassasiyet:
+          </span>
+          {SENSITIVITY_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className={`chip ${sensitivityFilter === opt.id ? 'active' : ''}`}
+              onClick={() =>
+                setSensitivityFilter((prev) => (prev === opt.id ? 'all' : opt.id))
+              }
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="surface empty-state">
+          <p>Seçilen filtrelere uygun hareket bulunamadı.</p>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              setQuery('');
+              setModalityFilter('all');
+              setEquipmentFilter('all');
+              setSensitivityFilter('all');
+            }}
+          >
+            Filtreleri Temizle
+          </button>
+        </div>
+      ) : (
+        <div className="movement-grid">
+          {filtered.map((movement) => {
+            const guide = movement.levelGuide[preferences.level];
+            const hasVideo = Boolean(coachVideos[movement.id]?.videoUrl || movement.media.videoUrl);
+            const suggestedWeight = guide.suggestedWeightKg
+              ? formatWeightValue(
+                  preferences.gender === 'male'
+                    ? guide.suggestedWeightKg.male
+                    : guide.suggestedWeightKg.female,
+                  preferences.unit
+                )
+              : 'Vücut Ağırlığı';
+
+            return (
+              <article
+                key={movement.id}
+                className="surface movement-card"
+                onClick={() => onSelectMovement(movement)}
+              >
+                <div className="movement-card-stage">
+                  <div style={{ position: 'absolute', top: 10, left: 10 }}>
+                    <span className="tag tag-accent">{MODALITY_META[movement.modality].code}</span>
+                  </div>
+                  {hasVideo && (
+                    <div style={{ position: 'absolute', top: 10, right: 10 }}>
+                      <span className="tag tag-work">
+                        <Video size={11} /> Video
+                      </span>
+                    </div>
+                  )}
+                  <div style={{ width: 150, height: 145 }}>
+                    <MovementAnimation media={movement.media} compact movementName={movement.name} />
+                  </div>
+                </div>
+
+                <div className="movement-card-body">
+                  <div>
+                    <h2 className="movement-card-name">{movement.name}</h2>
+                    <div className="movement-card-sub">{movement.turkishSubtitle}</div>
+                  </div>
+
+                  <div className="text-xs muted" style={{ lineHeight: 1.45 }}>
+                    <strong>{LEVEL_META[preferences.level].label}:</strong> {guide.variationName}
+                  </div>
+
+                  <div className="exercise-specs" style={{ marginTop: 'auto', paddingTop: 6 }}>
+                    <span className="spec-pill">{guide.repRange}</span>
+                    <span className="spec-pill weight">{suggestedWeight}</span>
+                    <span className="spec-pill rest">
+                      <Clock size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />
+                      {formatRestReadable(guide.recommendedRestSec)}
+                    </span>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {selectedMovement && (
+        <MovementDetailModal
+          movement={selectedMovement}
+          movementMap={movementMap}
+          preferences={preferences}
+          coachVideos={coachVideos}
+          onSaveCoachVideo={onSaveCoachVideo}
+          onSelectMovement={(m) => onSelectMovement(m)}
+          onClose={() => onSelectMovement(null)}
+        />
+      )}
+    </section>
+  );
+};
