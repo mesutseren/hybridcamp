@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   X,
   CheckCircle2,
+  AlertCircle,
   AlertTriangle,
   ArrowRightLeft,
   Video,
@@ -12,7 +13,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { MOVEMENTS, MOVEMENT_MAP } from '../data/movements';
-import { buildYouTubeSearchUrl } from '../config/media';
+import { buildYouTubeSearchUrl, isSafeVideoUrl } from '../config/media';
 import {
   EQUIPMENT_LABELS,
   LEVEL_META,
@@ -31,6 +32,18 @@ import { formatRestReadable, formatWeightValue } from '../utils/units';
 import { MovementAnimation } from './MovementAnimation';
 
 const LEVELS: Level[] = ['beginner', 'intermediate', 'experienced', 'expert'];
+
+const CARDIO_ONLY_MOVEMENT_IDS = new Set([
+  'rowing',
+  'running',
+  'assault-bike',
+  'air-bike',
+  'double-under',
+]);
+
+function getUnweightedLabel(movementId: string): string {
+  return CARDIO_ONLY_MOVEMENT_IDS.has(movementId) ? 'Kardiyo / Süre' : 'Vücut Ağırlığı';
+}
 
 const SENSITIVITY_OPTIONS: { id: SensitivityTag; label: string }[] = [
   { id: 'knee_friendly', label: 'Diz Dostu' },
@@ -58,27 +71,72 @@ export const MovementDetailModal: React.FC<MovementDetailModalProps> = ({
   onClose,
 }) => {
   const existingOverride = coachVideos[movement.id];
+  const [prevMovementId, setPrevMovementId] = useState(movement.id);
   const [showVideoForm, setShowVideoForm] = useState(false);
   const [videoInput, setVideoInput] = useState(existingOverride?.videoUrl ?? '');
   const [coachNoteInput, setCoachNoteInput] = useState(existingOverride?.coachNote ?? '');
+  const [videoUrlError, setVideoUrlError] = useState<string | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  // Alternatif harekete geçildiğinde form ve taslak değerlerini render sırasında sıfırla
+  if (prevMovementId !== movement.id) {
+    setPrevMovementId(movement.id);
+    setVideoInput(existingOverride?.videoUrl ?? '');
+    setCoachNoteInput(existingOverride?.coachNote ?? '');
+    setShowVideoForm(false);
+    setVideoUrlError(null);
+  }
+
+  // Modal erişilebilirliği: Escape ile kapatma, gövde scroll kilidi ve ilk odak
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeButtonRef.current?.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose]);
 
   const handleSaveVideo = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = videoInput.trim();
     if (!cleaned) {
       onSaveCoachVideo(movement.id, null);
-    } else {
-      onSaveCoachVideo(movement.id, {
-        videoUrl: cleaned,
-        coachNote: coachNoteInput.trim() || undefined,
-        updatedAt: new Date().toISOString(),
-      });
+      setVideoUrlError(null);
+      setShowVideoForm(false);
+      return;
     }
+
+    if (!isSafeVideoUrl(cleaned)) {
+      setVideoUrlError('Geçerli bir https://, http:// veya /videos/... video bağlantısı girin.');
+      return;
+    }
+
+    onSaveCoachVideo(movement.id, {
+      videoUrl: cleaned,
+      coachNote: coachNoteInput.trim() || undefined,
+      updatedAt: new Date().toISOString(),
+    });
+    setVideoUrlError(null);
     setShowVideoForm(false);
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={movement.name}>
+    <div
+      className="modal-backdrop"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="movement-modal-title"
+    >
       <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>
@@ -92,13 +150,22 @@ export const MovementDetailModal: React.FC<MovementDetailModalProps> = ({
                 </span>
               ))}
             </div>
-            <h2 style={{ fontSize: '2rem', fontWeight: 800, textTransform: 'uppercase' }}>
+            <h2
+              id="movement-modal-title"
+              style={{ fontSize: '2rem', fontWeight: 800, textTransform: 'uppercase' }}
+            >
               {movement.name}
             </h2>
             <div className="muted">{movement.turkishSubtitle}</div>
           </div>
 
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Kapat">
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label="Kapat"
+          >
             <X size={18} />
           </button>
         </div>
@@ -112,6 +179,7 @@ export const MovementDetailModal: React.FC<MovementDetailModalProps> = ({
               mediaBaseUrl={preferences.mediaBaseUrl}
               coachOverride={existingOverride}
               movementName={movement.name}
+              autoPlay
             />
 
             <div className="surface-elevated" style={{ padding: 14 }}>
@@ -135,6 +203,7 @@ export const MovementDetailModal: React.FC<MovementDetailModalProps> = ({
                     onClick={() => {
                       setVideoInput(existingOverride?.videoUrl ?? '');
                       setCoachNoteInput(existingOverride?.coachNote ?? '');
+                      setVideoUrlError(null);
                       setShowVideoForm((v) => !v);
                     }}
                   >
@@ -152,19 +221,38 @@ export const MovementDetailModal: React.FC<MovementDetailModalProps> = ({
               ) : (
                 <form className="stack-sm" onSubmit={handleSaveVideo} style={{ marginTop: 10 }}>
                   <input
-                    type="url"
+                    type="text"
                     className="input"
-                    placeholder="https://youtube.com/watch?v=... veya .mp4 linki"
+                    placeholder="https://youtube.com/watch?v=... veya /videos/hareket.mp4"
+                    aria-label="Hoca videosu bağlantısı"
                     value={videoInput}
-                    onChange={(e) => setVideoInput(e.target.value)}
+                    onChange={(e) => {
+                      setVideoInput(e.target.value);
+                      if (videoUrlError) setVideoUrlError(null);
+                    }}
                   />
                   <input
                     type="text"
                     className="input"
                     placeholder="Opsiyonel hoca notu (örn. 45° yan açı)"
+                    aria-label="Hoca notu"
                     value={coachNoteInput}
                     onChange={(e) => setCoachNoteInput(e.target.value)}
                   />
+                  {videoUrlError && (
+                    <div
+                      className="text-xs"
+                      role="alert"
+                      style={{
+                        color: 'var(--danger)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      <AlertCircle size={13} /> {videoUrlError}
+                    </div>
+                  )}
                   <div className="row" style={{ gap: 8 }}>
                     <button type="submit" className="btn btn-primary btn-sm">
                       Kaydet
@@ -177,6 +265,7 @@ export const MovementDetailModal: React.FC<MovementDetailModalProps> = ({
                           onSaveCoachVideo(movement.id, null);
                           setVideoInput('');
                           setCoachNoteInput('');
+                          setVideoUrlError(null);
                           setShowVideoForm(false);
                         }}
                       >
@@ -315,7 +404,7 @@ export const MovementDetailModal: React.FC<MovementDetailModalProps> = ({
                               : guide.suggestedWeightKg.female,
                             preferences.unit
                           )
-                        : 'Vücut Ağırlığı';
+                        : getUnweightedLabel(movement.id);
                       return (
                         <tr key={lvl} className={isCurrent ? 'current-level' : ''}>
                           <td>
@@ -425,17 +514,17 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
   const [sensitivityFilter, setSensitivityFilter] = useState<SensitivityTag | 'all'>('all');
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim().toLocaleLowerCase('tr-TR');
     return allMovements.filter((m) => {
       if (modalityFilter !== 'all' && m.modality !== modalityFilter) return false;
       if (equipmentFilter !== 'all' && !m.equipment.includes(equipmentFilter)) return false;
       if (sensitivityFilter !== 'all' && !m.sensitivitySafe.includes(sensitivityFilter)) return false;
       if (!q) return true;
       return (
-        m.name.toLowerCase().includes(q) ||
-        m.turkishSubtitle.toLowerCase().includes(q) ||
-        m.primaryMuscles.some((mus) => mus.toLowerCase().includes(q)) ||
-        m.summary.toLowerCase().includes(q)
+        m.name.toLocaleLowerCase('tr-TR').includes(q) ||
+        m.turkishSubtitle.toLocaleLowerCase('tr-TR').includes(q) ||
+        m.primaryMuscles.some((mus) => mus.toLocaleLowerCase('tr-TR').includes(q)) ||
+        m.summary.toLocaleLowerCase('tr-TR').includes(q)
       );
     });
   }, [allMovements, query, modalityFilter, equipmentFilter, sensitivityFilter]);
@@ -553,13 +642,22 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                     : guide.suggestedWeightKg.female,
                   preferences.unit
                 )
-              : 'Vücut Ağırlığı';
+              : getUnweightedLabel(movement.id);
 
             return (
               <article
                 key={movement.id}
                 className="surface movement-card"
+                role="button"
+                tabIndex={0}
+                aria-label={`${movement.name} — ${movement.turkishSubtitle} detayını aç`}
                 onClick={() => onSelectMovement(movement)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectMovement(movement);
+                  }
+                }}
               >
                 <div className="movement-card-stage">
                   <div style={{ position: 'absolute', top: 10, left: 10 }}>
@@ -573,7 +671,12 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                     </div>
                   )}
                   <div style={{ width: 150, height: 145 }}>
-                    <MovementAnimation media={movement.media} compact movementName={movement.name} />
+                    <MovementAnimation
+                      media={movement.media}
+                      compact
+                      autoPlay={false}
+                      movementName={movement.name}
+                    />
                   </div>
                 </div>
 
@@ -604,6 +707,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
 
       {selectedMovement && (
         <MovementDetailModal
+          key={selectedMovement.id}
           movement={selectedMovement}
           movementMap={movementMap}
           preferences={preferences}

@@ -14,7 +14,7 @@
 
   --text-primary: #f3f3ee;
   --text-secondary: #a7acb5;
-  --text-muted: #737984;
+  --text-muted: #8f96a3;
 
   --accent: #ff4d1c;
   --accent-hover: #ff6438;
@@ -23,8 +23,10 @@
 
   --work: #22c55e;
   --work-soft: rgba(34, 197, 94, 0.14);
+  --work-ink: #06130b;
   --rest: #38bdf8;
   --rest-soft: rgba(56, 189, 248, 0.14);
+  --rest-ink: #06131c;
   --gold: #eab308;
   --gold-soft: rgba(234, 179, 8, 0.14);
   --danger: #ef4444;
@@ -46,7 +48,7 @@
 
   --text-primary: #141619;
   --text-secondary: #4a505b;
-  --text-muted: #6f7683;
+  --text-muted: #575e6b;
 
   --accent: #df3b0d;
   --accent-hover: #c53208;
@@ -55,8 +57,10 @@
 
   --work: #15803d;
   --work-soft: rgba(21, 128, 61, 0.12);
+  --work-ink: #ffffff;
   --rest: #0284c7;
   --rest-soft: rgba(2, 132, 199, 0.12);
+  --rest-ink: #ffffff;
   --gold: #b45309;
   --gold-soft: rgba(180, 83, 9, 0.12);
   --danger: #dc2626;
@@ -111,6 +115,11 @@ textarea {
 
 button {
   cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* ==========================================================================
@@ -196,7 +205,7 @@ button {
 .nav-item.active {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgba(255, 77, 28, 0.22);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .nav-badge {
@@ -379,7 +388,7 @@ button {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 16px;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border-hairline);
     position: sticky;
@@ -392,13 +401,22 @@ button {
     padding: 10px 16px;
   }
 
+  .top-context-bar.mobile-level-hidden {
+    padding: 8px 16px;
+    justify-content: flex-end;
+  }
+
+  .top-context-bar.mobile-level-hidden .level-strip {
+    display: none;
+  }
+
   .page-content {
-    padding: 18px 16px 96px;
+    padding: 18px 16px calc(96px + env(safe-area-inset-bottom, 0px));
   }
 
   .mobile-bottom-nav {
-    display: flex;
-    overflow-x: auto;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2px;
     position: fixed;
     bottom: 0;
@@ -419,16 +437,94 @@ button {
     border: none;
     background: transparent;
     color: var(--text-muted);
-    font-size: 0.68rem;
+    font-size: 0.7rem;
     font-weight: 600;
-    padding: 6px 10px;
-    min-width: 64px;
-    flex: 1 0 auto;
+    padding: 6px 4px;
+    min-height: 48px;
+    min-width: 0;
     border-radius: 8px;
+    transition: background-color 0.15s ease, color 0.15s ease;
   }
 
   .mobile-tab.active {
     color: var(--accent);
+    background: var(--accent-soft);
+  }
+}
+
+/* Mobile "Daha Fazla" Bottom Sheet */
+.mobile-more-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 8, 10, 0.65);
+  backdrop-filter: blur(4px);
+  z-index: 55;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.mobile-more-sheet {
+  width: 100%;
+  max-width: 560px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-strong);
+  border-radius: 18px 18px 0 0;
+  box-shadow: var(--shadow-lg);
+  padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+}
+
+.mobile-more-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.mobile-more-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mobile-more-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-align: left;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.mobile-more-item:hover {
+  border-color: var(--border-strong);
+}
+
+.mobile-more-item.active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+
+/* Touch Target Ergonomics (>=44px on touch devices and mobile) */
+@media (pointer: coarse), (max-width: 920px) {
+  .icon-btn,
+  .chip,
+  .level-pill,
+  .btn-sm {
+    min-height: 44px;
+    min-width: 44px;
   }
 }
 
@@ -521,20 +617,20 @@ button {
 
 .btn-work {
   background: var(--work);
-  color: #08120c;
+  color: var(--work-ink);
   font-weight: 700;
 }
 
 .btn-rest {
   background: var(--rest);
-  color: #06131c;
+  color: var(--rest-ink);
   font-weight: 700;
 }
 
 .btn-danger {
   background: var(--danger-soft);
   color: var(--danger);
-  border-color: rgba(239, 68, 68, 0.25);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
 }
 
 .btn-sm {
@@ -565,8 +661,13 @@ button {
 .input:focus,
 .select:focus,
 .textarea:focus {
-  outline: none;
   border-color: var(--accent);
+}
+
+.input:focus:not(:focus-visible),
+.select:focus:not(:focus-visible),
+.textarea:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .field-group {
@@ -683,7 +784,7 @@ button {
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -842,12 +943,12 @@ button {
 
 .spec-pill.rest {
   color: var(--rest);
-  border-color: rgba(56, 189, 248, 0.25);
+  border-color: color-mix(in srgb, var(--rest) 30%, transparent);
 }
 
 .spec-pill.weight {
   color: var(--gold);
-  border-color: rgba(234, 179, 8, 0.25);
+  border-color: color-mix(in srgb, var(--gold) 30%, transparent);
 }
 
 /* ==========================================================================
@@ -856,7 +957,7 @@ button {
 
 .movement-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(275px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -912,7 +1013,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
 .modal-panel {
@@ -1045,15 +1146,15 @@ button {
 }
 
 .timer-stage.phase-work {
-  border-color: rgba(34, 197, 94, 0.45);
+  border-color: color-mix(in srgb, var(--work) 48%, transparent);
 }
 
 .timer-stage.phase-rest {
-  border-color: rgba(56, 189, 248, 0.5);
+  border-color: color-mix(in srgb, var(--rest) 50%, transparent);
 }
 
 .timer-stage.phase-prep {
-  border-color: rgba(234, 179, 8, 0.5);
+  border-color: color-mix(in srgb, var(--gold) 50%, transparent);
 }
 
 .timer-phase-label {
@@ -1217,7 +1318,7 @@ button {
 
 .stats-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 22px;
 }
@@ -1386,7 +1487,7 @@ button {
 
 .mobility-bilateral-banner.switched {
   background: var(--gold-soft);
-  border-color: rgba(234, 179, 8, 0.45);
+  border-color: color-mix(in srgb, var(--gold) 48%, transparent);
   color: var(--gold);
 }
 
@@ -1439,7 +1540,7 @@ button {
 }
 
 .mobility-playlist-item.done {
-  border-color: rgba(34, 197, 94, 0.3);
+  border-color: color-mix(in srgb, var(--work) 35%, transparent);
 }
 
 .mobility-step-index {
@@ -1466,7 +1567,7 @@ button {
 
 .mobility-playlist-item.done .mobility-step-index {
   background: var(--work-soft);
-  border-color: rgba(34, 197, 94, 0.35);
+  border-color: color-mix(in srgb, var(--work) 40%, transparent);
   color: var(--work);
 }
 
@@ -1488,5 +1589,110 @@ button {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--accent-soft);
+}
+
+/* ==========================================================================
+   Coach Studio Responsive Grids
+   ========================================================================== */
+
+.studio-url-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) minmax(170px, 1.2fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.studio-weights-grid {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.8fr) repeat(4, minmax(75px, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .studio-url-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .studio-weights-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .studio-weights-grid > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ==========================================================================
+   Timer Fullscreen Focus Mode, Wake Lock Badge & PWA Update Banner
+   ========================================================================== */
+
+.timer-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: var(--bg-canvas);
+  border: none;
+  border-radius: 0;
+  justify-content: center;
+  overflow-y: auto;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) 20px calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+.timer-fullscreen .timer-digits {
+  font-size: clamp(4.6rem, 18vw, 11rem);
+}
+
+.wake-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: var(--work-soft);
+  color: var(--work);
+  border: 1px solid color-mix(in srgb, var(--work) 35%, transparent);
+}
+
+.sw-update-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 65;
+  width: min(560px, calc(100% - 24px));
+  background: var(--bg-surface);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 920px) {
+  .sw-update-banner {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ==========================================================================
+   Reduced Motion Preference
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 

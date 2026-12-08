@@ -17,7 +17,7 @@ import type {
   WorkoutLogEntry,
 } from '../types/training';
 import { storageRepository } from '../storage/repository';
-import { formatWeightValue, lbToKg } from '../utils/units';
+import { formatWeightValue, kgToLb, lbToKg } from '../utils/units';
 
 interface LogbookViewProps {
   allMovements?: Movement[];
@@ -48,6 +48,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
   const [manualRpe, setManualRpe] = useState(7);
   const [manualNotes, setManualNotes] = useState('');
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  const [nowMs] = useState(() => Date.now());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -57,16 +58,19 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
   );
 
   const stats = useMemo(() => {
-    const now = Date.now();
-    const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
-    const weeklyCount = logs.filter((l) => new Date(l.date).getTime() >= sevenDaysAgo).length;
+    const sevenDaysAgo = nowMs - 7 * 24 * 60 * 60 * 1000;
+    const weeklyCount = logs.filter((l) => {
+      const t = new Date(l.date).getTime();
+      return Number.isFinite(t) && t >= sevenDaysAgo;
+    }).length;
+    const validRpeLogs = logs.filter((l) => Number.isFinite(l.rpe));
     const avgRpe =
-      logs.length > 0
-        ? (logs.reduce((acc, l) => acc + l.rpe, 0) / logs.length).toFixed(1)
+      validRpeLogs.length > 0
+        ? (validRpeLogs.reduce((acc, l) => acc + l.rpe, 0) / validRpeLogs.length).toFixed(1)
         : '—';
     const prCount = Object.keys(personalRecords).length;
     return { total: logs.length, weeklyCount, avgRpe, prCount };
-  }, [logs, personalRecords]);
+  }, [logs, personalRecords, nowMs]);
 
   const handlePrSubmit = (movementId: string) => {
     const parsed = Number(prValueInput);
@@ -307,7 +311,9 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
                             ? 'Rx'
                             : 'Scaled'}
                       </span>
-                      <span className="tag">{FORMAT_LABELS[entry.format].short}</span>
+                      <span className="tag">
+                        {FORMAT_LABELS[entry.format]?.short ?? entry.format}
+                      </span>
                     </div>
 
                     <div className="row" style={{ gap: 8 }}>
@@ -334,8 +340,12 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
                     <span className="spec-pill" style={{ color: 'var(--accent)', fontWeight: 700 }}>
                       Skor: {entry.score}
                     </span>
-                    <span className="spec-pill">{LEVEL_META[entry.level].label}</span>
-                    <span className="spec-pill">RPE {entry.rpe}/10</span>
+                    <span className="spec-pill">
+                      {LEVEL_META[entry.level]?.label ?? entry.level}
+                    </span>
+                    <span className="spec-pill">
+                      RPE {Number.isFinite(entry.rpe) ? `${entry.rpe}/10` : '—'}
+                    </span>
                     {entry.usedWeightSummary && (
                       <span className="spec-pill weight">{entry.usedWeightSummary}</span>
                     )}
@@ -380,7 +390,13 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
                         style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                         onClick={() => {
                           setEditingPrId(lift.id);
-                          setPrValueInput(pr ? String(pr.oneRepMaxKg) : '');
+                          setPrValueInput(
+                            pr
+                              ? preferences.unit === 'lb'
+                                ? String(kgToLb(pr.oneRepMaxKg))
+                                : String(pr.oneRepMaxKg)
+                              : ''
+                          );
                         }}
                       >
                         {pr ? formatWeightValue(pr.oneRepMaxKg, preferences.unit) : '+ Ekle'}

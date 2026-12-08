@@ -18,6 +18,51 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
+/**
+ * Kullanıcı jesti (tıklama/dokunma) sırasında iOS/Safari Web Audio ses kilidini açar.
+ * 1-frame sessiz buffer oynatarak sonraki zamanlayıcı uyarılarının kesintisiz çalmasını sağlar.
+ */
+export function unlockAudio(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // Sessizce pas geç
+  }
+}
+
+/**
+ * İsteğe bağlı Türkçe sesli koç anonsu (Web Speech API).
+ * Desteklemeyen veya çevrimdışı cihazlarda sessizce no-op davranır.
+ */
+export function speakCue(text: string, enabled: boolean): void {
+  if (!enabled || !text.trim()) return;
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  if (typeof SpeechSynthesisUtterance === 'undefined') return;
+
+  try {
+    const synth = window.speechSynthesis;
+    if (!synth || typeof synth.speak !== 'function') return;
+    synth.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'tr-TR';
+    utterance.rate = 1.06;
+    utterance.pitch = 1;
+    utterance.volume = 0.95;
+    synth.speak(utterance);
+  } catch {
+    // Desteklemeyen tarayıcılarda sessizce pas geç
+  }
+}
+
 function playTone(
   frequency: number,
   durationMs: number,

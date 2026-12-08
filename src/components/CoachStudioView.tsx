@@ -43,7 +43,7 @@ import {
   parseBulkImport,
   slugifyMovementId,
 } from '../utils/csvImport';
-import { buildYouTubeSearchUrl, SAMPLE_YOUTUBE_DEMOS } from '../config/media';
+import { buildYouTubeSearchUrl, normalizeBaseUrl, SAMPLE_YOUTUBE_DEMOS } from '../config/media';
 import { MovementAnimation } from './MovementAnimation';
 
 export interface CoachStudioViewProps {
@@ -147,8 +147,16 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
   const [activeTab, setActiveTab] = useState<StudioTab>('videos');
 
   // --- Tab 1: Toplu Video Eşleştirme durumu ---
+  const [prevMediaBaseUrl, setPrevMediaBaseUrl] = useState(mediaBaseUrl);
   const [baseUrlDraft, setBaseUrlDraft] = useState(mediaBaseUrl);
   const [baseUrlSaved, setBaseUrlSaved] = useState(false);
+  const [baseUrlError, setBaseUrlError] = useState<string | null>(null);
+
+  if (prevMediaBaseUrl !== mediaBaseUrl) {
+    setPrevMediaBaseUrl(mediaBaseUrl);
+    setBaseUrlDraft(mediaBaseUrl);
+    setBaseUrlError(null);
+  }
   const [videoSearch, setVideoSearch] = useState('');
   const [videoFilter, setVideoFilter] = useState<VideoFilter>('all');
   const [drafts, setDrafts] = useState<Record<string, { videoUrl: string; coachNote: string }>>({});
@@ -213,7 +221,7 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
   }, [allMovements, coachVideos]);
 
   const filteredMovementsForVideo = useMemo(() => {
-    const q = videoSearch.trim().toLowerCase();
+    const q = videoSearch.trim().toLocaleLowerCase('tr-TR');
     return allMovements.filter((m) => {
       const effectiveUrl = coachVideos[m.id]?.videoUrl?.trim() || m.media.videoUrl?.trim() || '';
       const hasVideo = Boolean(effectiveUrl);
@@ -223,9 +231,9 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
 
       if (!q) return true;
       return (
-        m.name.toLowerCase().includes(q) ||
-        m.turkishSubtitle.toLowerCase().includes(q) ||
-        m.id.toLowerCase().includes(q)
+        m.name.toLocaleLowerCase('tr-TR').includes(q) ||
+        m.turkishSubtitle.toLocaleLowerCase('tr-TR').includes(q) ||
+        m.id.toLocaleLowerCase('tr-TR').includes(q)
       );
     });
   }, [allMovements, coachVideos, videoSearch, videoFilter]);
@@ -716,28 +724,49 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
                     yüklenmeyen hareketler temsili animasyonla devam eder.
                   </div>
                 </div>
-                {mediaBaseUrl && <span className="tag tag-work">R2 / CDN Bağlı</span>}
+                {Boolean(normalizeBaseUrl(mediaBaseUrl)) && (
+                  <span className="tag tag-work">R2 / CDN Bağlı</span>
+                )}
               </div>
 
               <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                 <input
-                  type="url"
+                  type="text"
                   className="input"
-                  style={{ flex: 1, minWidth: 240 }}
-                  placeholder="https://medya.alanadin.com/videos"
+                  style={{ flex: 1, minWidth: 220 }}
+                  placeholder="https://medya.alanadin.com/videos veya /videos"
+                  aria-label="Cloudflare R2 veya CDN video taban adresi"
                   value={baseUrlDraft}
                   onChange={(e) => {
                     setBaseUrlDraft(e.target.value);
                     setBaseUrlSaved(false);
+                    if (baseUrlError) setBaseUrlError(null);
                   }}
                 />
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
                   onClick={() => {
-                    const cleaned = baseUrlDraft.trim().replace(/\/+$/, '');
-                    setBaseUrlDraft(cleaned);
-                    onSaveMediaBaseUrl(cleaned);
+                    const raw = baseUrlDraft.trim();
+                    if (!raw) {
+                      setBaseUrlDraft('');
+                      setBaseUrlError(null);
+                      onSaveMediaBaseUrl('');
+                      setBaseUrlSaved(true);
+                      setTimeout(() => setBaseUrlSaved(false), 2600);
+                      return;
+                    }
+                    const normalized = normalizeBaseUrl(raw);
+                    if (!normalized) {
+                      setBaseUrlSaved(false);
+                      setBaseUrlError(
+                        'Geçersiz taban adresi. Adres https://, http:// veya / ile başlamalıdır.'
+                      );
+                      return;
+                    }
+                    setBaseUrlError(null);
+                    setBaseUrlDraft(normalized);
+                    onSaveMediaBaseUrl(normalized);
                     setBaseUrlSaved(true);
                     setTimeout(() => setBaseUrlSaved(false), 2600);
                   }}
@@ -750,6 +779,7 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
                     className="btn btn-secondary btn-sm"
                     onClick={() => {
                       setBaseUrlDraft('');
+                      setBaseUrlError(null);
                       onSaveMediaBaseUrl('');
                     }}
                   >
@@ -757,6 +787,21 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
                   </button>
                 )}
               </div>
+              {baseUrlError && (
+                <div
+                  className="text-xs"
+                  role="alert"
+                  style={{
+                    color: 'var(--danger)',
+                    marginTop: 8,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <AlertCircle size={13} /> {baseUrlError}
+                </div>
+              )}
             </div>
           )}
 
@@ -939,14 +984,7 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
                       </div>
                     </div>
 
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'minmax(220px, 2fr) minmax(170px, 1.2fr) auto',
-                        gap: 8,
-                        alignItems: 'center',
-                      }}
-                    >
+                    <div className="studio-url-grid">
                       <input
                         type="text"
                         className="input"
@@ -1749,13 +1787,7 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
                           <strong className="text-sm">{LEVEL_META[lvl].label}</strong>
                           <span className="tag font-mono">{LEVEL_META[lvl].badge}</span>
                         </div>
-                        <div
-                          style={{
-                            display: 'grid',
-                            gridTemplateColumns: 'minmax(150px, 1.8fr) repeat(4, minmax(75px, 1fr))',
-                            gap: 8,
-                          }}
-                        >
+                        <div className="studio-weights-grid">
                           <div className="field-group">
                             <label className="field-label">Varyasyon</label>
                             <input

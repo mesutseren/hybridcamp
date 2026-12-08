@@ -127,11 +127,18 @@ export interface PlateCalculationResult {
   remainderKg: number;
 }
 
+export const MAX_PLATE_TARGET_KG = 500;
+
 export function calculateOlympicPlates(targetTotalKg: number, barWeightKg: number): PlateCalculationResult {
-  if (targetTotalKg <= barWeightKg) {
+  const safeTargetKg = Math.min(
+    MAX_PLATE_TARGET_KG,
+    Math.max(0, Number.isFinite(targetTotalKg) ? targetTotalKg : 0)
+  );
+
+  if (safeTargetKg <= barWeightKg) {
     return {
       barWeightKg,
-      requestedTotalKg: targetTotalKg,
+      requestedTotalKg: safeTargetKg,
       achievableTotalKg: barWeightKg,
       perSideWeightKg: 0,
       platesPerSide: [],
@@ -139,7 +146,7 @@ export function calculateOlympicPlates(targetTotalKg: number, barWeightKg: numbe
     };
   }
 
-  let remainingPerSide = (targetTotalKg - barWeightKg) / 2;
+  let remainingPerSide = (safeTargetKg - barWeightKg) / 2;
   const platesPerSide: PlateSpec[] = [];
 
   for (const plate of OLYMPIC_PLATES_KG) {
@@ -154,7 +161,7 @@ export function calculateOlympicPlates(targetTotalKg: number, barWeightKg: numbe
 
   return {
     barWeightKg,
-    requestedTotalKg: targetTotalKg,
+    requestedTotalKg: safeTargetKg,
     achievableTotalKg,
     perSideWeightKg: loadedPerSide,
     platesPerSide,

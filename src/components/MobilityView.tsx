@@ -13,6 +13,7 @@ import {
   SkipBack,
   SkipForward,
   Sparkles,
+  Sun,
   Wind,
 } from 'lucide-react';
 import {
@@ -31,8 +32,10 @@ import {
   playFinishFanfare,
   playGoBeep,
   playRestBeep,
+  unlockAudio,
 } from '../utils/audio';
 import { formatSeconds } from '../utils/units';
+import { useWakeLock } from '../utils/useWakeLock';
 
 export interface MobilityViewProps {
   routines: MobilityRoutine[];
@@ -100,6 +103,14 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
   }, [onCompleteRoutine]);
 
   const completedThisRunRef = useRef(false);
+  const phaseEndAtMsRef = useRef<number>(0);
+  const pausedRemainingMsRef = useRef<number>(0);
+  const lastBeepSecRef = useRef<number | null>(null);
+  const halfBeepFiredRef = useRef<boolean>(false);
+
+  const wakeLock = useWakeLock(
+    player.isRunning && player.phase !== 'idle' && player.phase !== 'completed'
+  );
 
   const activeRoutine = useMemo(
     () => routines.find((r) => r.id === activeRoutineId) ?? null,
@@ -137,7 +148,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
     onCompleteRef.current(routineId);
   };
 
-  // Rehberli mobilite zamanlayıcı döngüsü (1 sn adımlı, StrictMode güvenli)
+  // Duvar saati (Date.now) tabanlı mobilite zamanlayıcı döngüsü (drift ve StrictMode güvenli)
   useEffect(() => {
     if (!activeRoutine || !player.isRunning) return;
     if (player.phase !== 'transition' && player.phase !== 'active') return;
@@ -145,45 +156,47 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
     const currentDrill = activeRoutine.drills[player.drillIndex];
     if (!currentDrill) return;
 
-    const timerId = window.setTimeout(() => {
+    const drillDuration = Math.max(1, currentDrill.durationSec);
+    const halfSec = Math.floor(drillDuration / 2);
+
+    const tick = () => {
+      const now = Date.now();
       const soundOn = soundEnabledRef.current;
+      const remMs = phaseEndAtMsRef.current - now;
 
+      if (remMs > 0) {
+        const nextSec = Math.max(1, Math.ceil(remMs / 1000));
+        if (player.phase === 'active' && currentDrill.bilateral && !halfBeepFiredRef.current && nextSec <= halfSec) {
+          halfBeepFiredRef.current = true;
+          playCountdownBeep(soundOn);
+        } else if (nextSec <= 3 && lastBeepSecRef.current !== nextSec) {
+          lastBeepSecRef.current = nextSec;
+          playCountdownBeep(soundOn);
+        }
+        setPlayer((prev) => (prev.remainingSec === nextSec ? prev : { ...prev, remainingSec: nextSec }));
+        return;
+      }
+
+      // Faz süresi tamamlandı
       if (player.phase === 'transition') {
-        const nextSec = player.remainingSec - 1;
-        if (nextSec > 0) {
-          if (nextSec <= 3) {
-            playCountdownBeep(soundOn);
-          }
-          setPlayer((prev) => ({ ...prev, remainingSec: nextSec }));
-        } else {
-          playGoBeep(soundOn);
-          setPlayer((prev) => ({
-            ...prev,
-            phase: 'active',
-            remainingSec: currentDrill.durationSec,
-          }));
-        }
+        playGoBeep(soundOn);
+        phaseEndAtMsRef.current = now + drillDuration * 1000;
+        lastBeepSecRef.current = null;
+        halfBeepFiredRef.current = false;
+        setPlayer((prev) => ({
+          ...prev,
+          phase: 'active',
+          remainingSec: drillDuration,
+        }));
         return;
       }
 
-      // Aktif hareket fazı
-      const nextSec = player.remainingSec - 1;
-      const halfSec = Math.floor(currentDrill.durationSec / 2);
-
-      if (nextSec > 0) {
-        if (currentDrill.bilateral && nextSec === halfSec) {
-          playCountdownBeep(soundOn);
-        } else if (nextSec <= 3) {
-          playCountdownBeep(soundOn);
-        }
-        setPlayer((prev) => ({ ...prev, remainingSec: nextSec }));
-        return;
-      }
-
-      // Mevcut hareket tamamlandı
       const isLastDrill = player.drillIndex >= activeRoutine.drills.length - 1;
       if (isLastDrill) {
         playFinishFanfare(soundOn);
+        phaseEndAtMsRef.current = 0;
+        lastBeepSecRef.current = null;
+        halfBeepFiredRef.current = false;
         setPlayer((prev) => ({
           ...prev,
           phase: 'completed',
@@ -193,6 +206,9 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
         markRoutineCompletedOnce(activeRoutine.id);
       } else {
         playRestBeep(soundOn);
+        phaseEndAtMsRef.current = now + TRANSITION_SEC * 1000;
+        lastBeepSecRef.current = null;
+        halfBeepFiredRef.current = false;
         setPlayer((prev) => ({
           ...prev,
           phase: 'transition',
@@ -200,16 +216,22 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
           remainingSec: TRANSITION_SEC,
         }));
       }
-    }, 1000);
+    };
 
-    return () => window.clearTimeout(timerId);
-  }, [activeRoutine, player]);
+    const timerId = window.setInterval(tick, 200);
+    return () => window.clearInterval(timerId);
+  }, [activeRoutine, player.isRunning, player.phase, player.drillIndex]);
 
   const handleOpenRoutine = (routine: MobilityRoutine, autoStart: boolean) => {
     completedThisRunRef.current = false;
+    lastBeepSecRef.current = null;
+    halfBeepFiredRef.current = false;
     setActiveRoutineId(routine.id);
     if (autoStart) {
+      unlockAudio();
       playCountdownBeep(soundEnabled);
+      phaseEndAtMsRef.current = Date.now() + TRANSITION_SEC * 1000;
+      pausedRemainingMsRef.current = 0;
       setPlayer({
         phase: 'transition',
         drillIndex: 0,
@@ -217,10 +239,12 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
         isRunning: true,
       });
     } else {
+      phaseEndAtMsRef.current = 0;
+      pausedRemainingMsRef.current = 0;
       setPlayer({
         phase: 'idle',
         drillIndex: 0,
-        remainingSec: routine.drills[0]?.durationSec ?? 45,
+        remainingSec: Math.max(1, routine.drills[0]?.durationSec ?? 45),
         isRunning: false,
       });
     }
@@ -228,6 +252,8 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
   };
 
   const handleBackToList = () => {
+    phaseEndAtMsRef.current = 0;
+    pausedRemainingMsRef.current = 0;
     setActiveRoutineId(null);
     setPlayer({
       phase: 'idle',
@@ -239,10 +265,16 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
 
   const handleTogglePlayPause = () => {
     if (!activeRoutine) return;
+    unlockAudio();
+    const now = Date.now();
 
     if (player.phase === 'completed') {
       completedThisRunRef.current = false;
+      lastBeepSecRef.current = null;
+      halfBeepFiredRef.current = false;
       playCountdownBeep(soundEnabled);
+      phaseEndAtMsRef.current = now + TRANSITION_SEC * 1000;
+      pausedRemainingMsRef.current = 0;
       setPlayer({
         phase: 'transition',
         drillIndex: 0,
@@ -253,7 +285,11 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
     }
 
     if (player.phase === 'idle') {
+      lastBeepSecRef.current = null;
+      halfBeepFiredRef.current = false;
       playCountdownBeep(soundEnabled);
+      phaseEndAtMsRef.current = now + TRANSITION_SEC * 1000;
+      pausedRemainingMsRef.current = 0;
       setPlayer((prev) => ({
         ...prev,
         phase: 'transition',
@@ -263,7 +299,18 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
       return;
     }
 
-    setPlayer((prev) => ({ ...prev, isRunning: !prev.isRunning }));
+    if (player.isRunning) {
+      pausedRemainingMsRef.current = Math.max(1000, phaseEndAtMsRef.current - now);
+      setPlayer((prev) => ({ ...prev, isRunning: false }));
+    } else {
+      const resumeMs =
+        pausedRemainingMsRef.current > 0
+          ? pausedRemainingMsRef.current
+          : Math.max(1, player.remainingSec) * 1000;
+      phaseEndAtMsRef.current = now + resumeMs;
+      pausedRemainingMsRef.current = 0;
+      setPlayer((prev) => ({ ...prev, isRunning: true }));
+    }
   };
 
   const handlePrevDrill = () => {
@@ -272,32 +319,59 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
     const targetDrill = activeRoutine.drills[prevIdx];
     if (!targetDrill) return;
 
+    lastBeepSecRef.current = null;
+    halfBeepFiredRef.current = false;
+    const safeDuration = Math.max(1, targetDrill.durationSec);
+    if (player.isRunning) {
+      phaseEndAtMsRef.current = Date.now() + TRANSITION_SEC * 1000;
+    } else {
+      pausedRemainingMsRef.current = safeDuration * 1000;
+    }
+
     setPlayer((prev) => ({
       phase: prev.isRunning ? 'transition' : 'idle',
       drillIndex: prevIdx,
-      remainingSec: prev.isRunning ? TRANSITION_SEC : targetDrill.durationSec,
+      remainingSec: prev.isRunning ? TRANSITION_SEC : safeDuration,
       isRunning: prev.isRunning,
     }));
   };
 
   const handleNextOrSkip = () => {
     if (!activeRoutine) return;
+    const now = Date.now();
+    lastBeepSecRef.current = null;
+    halfBeepFiredRef.current = false;
 
     if (player.phase === 'transition') {
       const drill = activeRoutine.drills[player.drillIndex];
       if (!drill) return;
+      const safeDuration = Math.max(1, drill.durationSec);
+      unlockAudio();
       playGoBeep(soundEnabled);
+      phaseEndAtMsRef.current = now + safeDuration * 1000;
+      pausedRemainingMsRef.current = safeDuration * 1000;
       setPlayer((prev) => ({
         ...prev,
         phase: 'active',
-        remainingSec: drill.durationSec,
+        remainingSec: safeDuration,
       }));
       return;
     }
 
     const isLastDrill = player.drillIndex >= activeRoutine.drills.length - 1;
     if (isLastDrill) {
+      // Idle fazdayken "Bitir" tıklanırsa tamamlandı sayacını artırma
+      if (player.phase === 'idle') {
+        setPlayer((prev) => ({
+          ...prev,
+          phase: 'completed',
+          remainingSec: 0,
+          isRunning: false,
+        }));
+        return;
+      }
       playFinishFanfare(soundEnabled);
+      phaseEndAtMsRef.current = 0;
       setPlayer((prev) => ({
         ...prev,
         phase: 'completed',
@@ -314,6 +388,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
 
     if (player.isRunning) {
       playRestBeep(soundEnabled);
+      phaseEndAtMsRef.current = now + TRANSITION_SEC * 1000;
       setPlayer({
         phase: 'transition',
         drillIndex: nextIdx,
@@ -321,10 +396,12 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
         isRunning: true,
       });
     } else {
+      const safeDuration = Math.max(1, nextDrill.durationSec);
+      pausedRemainingMsRef.current = safeDuration * 1000;
       setPlayer({
         phase: 'idle',
         drillIndex: nextIdx,
-        remainingSec: nextDrill.durationSec,
+        remainingSec: safeDuration,
         isRunning: false,
       });
     }
@@ -333,10 +410,14 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
   const handleResetRoutine = () => {
     if (!activeRoutine) return;
     completedThisRunRef.current = false;
+    phaseEndAtMsRef.current = 0;
+    pausedRemainingMsRef.current = 0;
+    lastBeepSecRef.current = null;
+    halfBeepFiredRef.current = false;
     setPlayer({
       phase: 'idle',
       drillIndex: 0,
-      remainingSec: activeRoutine.drills[0]?.durationSec ?? 45,
+      remainingSec: Math.max(1, activeRoutine.drills[0]?.durationSec ?? 45),
       isRunning: false,
     });
   };
@@ -350,15 +431,23 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
       completedThisRunRef.current = false;
     }
 
+    const safeDuration = Math.max(1, targetDrill.durationSec);
     const keepRunning = player.isRunning && player.phase !== 'completed';
+    lastBeepSecRef.current = null;
+    halfBeepFiredRef.current = false;
+
     if (keepRunning) {
+      unlockAudio();
       playGoBeep(soundEnabled);
+      phaseEndAtMsRef.current = Date.now() + safeDuration * 1000;
+    } else {
+      pausedRemainingMsRef.current = safeDuration * 1000;
     }
 
     setPlayer({
       phase: keepRunning ? 'active' : 'idle',
       drillIndex: index,
-      remainingSec: targetDrill.durationSec,
+      remainingSec: safeDuration,
       isRunning: keepRunning,
     });
   };
@@ -371,7 +460,8 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
     const currentDrill = drills[player.drillIndex] ?? drills[0];
     const completedCount = progress.completedRoutineCounts[activeRoutine.id] ?? 0;
 
-    const halfSec = currentDrill ? Math.floor(currentDrill.durationSec / 2) : 0;
+    const safeDrillDuration = currentDrill ? Math.max(1, currentDrill.durationSec) : 1;
+    const halfSec = Math.floor(safeDrillDuration / 2);
     const isSecondSide =
       Boolean(currentDrill?.bilateral) &&
       player.phase === 'active' &&
@@ -383,7 +473,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
         : Math.round(
             ((player.drillIndex +
               (player.phase === 'active' && currentDrill
-                ? (currentDrill.durationSec - player.remainingSec) / currentDrill.durationSec
+                ? Math.max(0, Math.min(1, (safeDrillDuration - player.remainingSec) / safeDrillDuration))
                 : 0)) /
               Math.max(1, drills.length)) *
               100
@@ -392,7 +482,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
     const currentPhaseTotal =
       player.phase === 'transition'
         ? TRANSITION_SEC
-        : currentDrill?.durationSec ?? 1;
+        : safeDrillDuration;
 
     const currentPhaseElapsedPct =
       player.phase === 'completed'
@@ -464,6 +554,11 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
                   <CheckCircle2 size={12} /> {completedCount} kez tamamlandı
                 </span>
               )}
+              {wakeLock.active && (
+                <span className="tag tag-work">
+                  <Sun size={12} /> Ekran Açık
+                </span>
+              )}
             </div>
             <h1 className="page-title">{activeRoutine.title}</h1>
             <p className="page-subtitle">{activeRoutine.summary}</p>
@@ -505,7 +600,9 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
         <div className="timer-shell">
           {/* Sol: Rehberli Mobilite Oynatıcı Sahnesi */}
           <div className={`surface timer-stage ${stageBorderClass}`}>
-            <div className={`timer-phase-label ${phaseBadgeClass}`}>{phaseLabel}</div>
+            <div className={`timer-phase-label ${phaseBadgeClass}`} aria-live="polite" role="status">
+              {phaseLabel}
+            </div>
 
             {player.phase === 'completed' ? (
               <div style={{ padding: '18px 8px', maxWidth: 480 }}>
@@ -542,7 +639,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
                   </div>
                 )}
 
-                <div className={`timer-digits ${digitColorClass}`} aria-live="polite">
+                <div className={`timer-digits ${digitColorClass}`} aria-live="off">
                   {formatSeconds(player.remainingSec)}
                 </div>
 

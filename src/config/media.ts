@@ -27,30 +27,69 @@ export const ENV_MEDIA_BASE_URL: string =
     ? import.meta.env.VITE_MEDIA_BASE_URL.trim()
     : '') || '';
 
+export function isSafeVideoUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  // Protocol-relative URL'leri (//evil.example/...) kesin reddet
+  if (trimmed.startsWith('//')) return false;
+  if (trimmed.startsWith('/') || trimmed.startsWith('./')) {
+    return !trimmed.includes('..') && !trimmed.includes('\\');
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 export function normalizeBaseUrl(raw?: string): string {
   if (!raw) return '';
   const trimmed = raw.trim().replace(/\/+$/, '');
-  if (!trimmed) return '';
-  if (trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/')) {
-    return trimmed;
+  if (!trimmed || trimmed.startsWith('//')) return '';
+  if (trimmed.startsWith('/')) {
+    return !trimmed.includes('..') && !trimmed.includes('\\') ? trimmed : '';
+  }
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return trimmed;
+      }
+    } catch {
+      return '';
+    }
   }
   return '';
+}
+
+function isValidYouTubeId(id: string | undefined): id is string {
+  return Boolean(id && /^[a-zA-Z0-9_-]{6,20}$/.test(id));
 }
 
 export function parseYouTubeEmbedUrl(url: string): string | null {
   try {
     const parsed = new URL(url);
-    if (parsed.hostname.includes('youtu.be')) {
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    const host = parsed.hostname.toLowerCase();
+
+    if (host === 'youtu.be' || host === 'www.youtu.be') {
       const id = parsed.pathname.replace(/^\/+/, '').split('/')[0];
-      return id ? `https://www.youtube.com/embed/${id}` : null;
+      return isValidYouTubeId(id) ? `https://www.youtube.com/embed/${encodeURIComponent(id)}` : null;
     }
-    if (parsed.hostname.includes('youtube.com')) {
-      if (parsed.pathname.startsWith('/embed/')) return url;
-      const v = parsed.searchParams.get('v');
-      if (v) return `https://www.youtube.com/embed/${v}`;
+
+    if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
+      if (parsed.pathname.startsWith('/embed/')) {
+        const id = parsed.pathname.split('/')[2];
+        return isValidYouTubeId(id) ? `https://www.youtube.com/embed/${encodeURIComponent(id)}` : null;
+      }
+      const v = parsed.searchParams.get('v') ?? undefined;
+      if (isValidYouTubeId(v)) {
+        return `https://www.youtube.com/embed/${encodeURIComponent(v)}`;
+      }
       if (parsed.pathname.startsWith('/shorts/')) {
         const id = parsed.pathname.split('/')[2];
-        return id ? `https://www.youtube.com/embed/${id}` : null;
+        return isValidYouTubeId(id) ? `https://www.youtube.com/embed/${encodeURIComponent(id)}` : null;
       }
     }
   } catch {
@@ -62,6 +101,7 @@ export function parseYouTubeEmbedUrl(url: string): string | null {
 export function parseCloudflareStreamEmbedUrl(url: string): string | null {
   try {
     const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
     const host = parsed.hostname.toLowerCase();
     // https://iframe.videodelivery.net/<VIDEO_UID> veya https://customer-xxx.cloudflarestream.com/<UID>/iframe
     if (host === 'iframe.videodelivery.net' || host.endsWith('.cloudflarestream.com')) {
@@ -73,7 +113,7 @@ export function parseCloudflareStreamEmbedUrl(url: string): string | null {
       }
       const segments = parsed.pathname.split('/').filter(Boolean);
       if (segments.length === 1) {
-        return `${parsed.origin}/${segments[0]}/iframe`;
+        return `${parsed.origin}/${encodeURIComponent(segments[0])}/iframe`;
       }
     }
   } catch {
@@ -94,12 +134,13 @@ export function resolveMovementVideoSource(params: {
   defaultMediaUrl?: string;
   mediaBaseUrl?: string;
 }): ResolvedVideoSource | null {
-  const explicitUrl = params.overrideUrl?.trim() || params.defaultMediaUrl?.trim() || '';
+  const rawExplicit = params.overrideUrl?.trim() || params.defaultMediaUrl?.trim() || '';
+  const explicitUrl = rawExplicit && isSafeVideoUrl(rawExplicit) ? rawExplicit : '';
   const baseUrl = normalizeBaseUrl(params.mediaBaseUrl || ENV_MEDIA_BASE_URL);
 
   const candidate =
     explicitUrl || (baseUrl && params.movementId ? `${baseUrl}/${params.movementId}.mp4` : '');
-  if (!candidate) return null;
+  if (!candidate || !isSafeVideoUrl(candidate)) return null;
 
   const isAutoFromBaseUrl = !explicitUrl && Boolean(baseUrl);
 

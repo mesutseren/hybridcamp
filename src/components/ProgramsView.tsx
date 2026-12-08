@@ -76,6 +76,8 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
   const [selectedWeekNum, setSelectedWeekNum] = useState<number>(1);
   const [confirmReset, setConfirmReset] = useState(false);
 
+  const completedDayIds = progress?.completedDayIds ?? {};
+
   const selectedProgram = useMemo(() => {
     if (programs.length === 0) return null;
     return programs.find((p) => p.id === selectedProgramId) ?? programs[0];
@@ -94,7 +96,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
     setConfirmReset(false);
     // Tamamlanmamış ilk haftaya otomatik odaklan
     const firstOpenWeek = program.weeks.find((w) =>
-      w.days.some((d) => !progress.completedDayIds[d.id])
+      w.days.some((d) => !completedDayIds[d.id])
     );
     setSelectedWeekNum(firstOpenWeek?.weekNumber ?? program.weeks[0]?.weekNumber ?? 1);
   };
@@ -128,7 +130,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
           ? derivedDuration
           : undefined,
       rounds: day.rounds ?? day.exercises[0]?.byLevel[level]?.sets ?? 4,
-      workSec: day.workSec ?? 20,
+      workSec: day.workSec ?? (day.mainFormat === 'tabata' ? 20 : undefined),
       restSec: day.restBetweenRoundsSec ?? day.restBetweenSetsSec ?? firstExRest ?? 60,
       restBetweenSetsSec: day.restBetweenSetsSec ?? firstExRest ?? 90,
       restBetweenMovementsSec: 15,
@@ -152,9 +154,9 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
     );
   }
 
-  const activeStats = getProgramStats(selectedProgram, progress.completedDayIds);
+  const activeStats = getProgramStats(selectedProgram, completedDayIds);
   const weekCompletedCount = selectedWeek.days.filter((d) =>
-    Boolean(progress.completedDayIds[d.id])
+    Boolean(completedDayIds[d.id])
   ).length;
 
   return (
@@ -183,14 +185,14 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))',
           gap: 14,
           marginBottom: 22,
         }}
       >
         {programs.map((program) => {
           const isSelected = program.id === selectedProgram.id;
-          const stats = getProgramStats(program, progress.completedDayIds);
+          const stats = getProgramStats(program, completedDayIds);
           const fitsUserLevel = program.targetLevels.includes(preferences.level);
 
           return (
@@ -326,7 +328,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
           {selectedProgram.weeks.map((week) => {
             const isWeekActive = week.weekNumber === selectedWeek.weekNumber;
             const doneInWeek = week.days.filter((d) =>
-              Boolean(progress.completedDayIds[d.id])
+              Boolean(completedDayIds[d.id])
             ).length;
             const allDoneInWeek = week.days.length > 0 && doneInWeek === week.days.length;
 
@@ -390,10 +392,132 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
       {/* Günlük Antrenman Kartları (Gün 1–5) */}
       <div className="stack">
         {selectedWeek.days.map((day) => {
-          const completedAt = progress.completedDayIds[day.id];
+          const completedAt = completedDayIds[day.id];
           const isCompleted = Boolean(completedAt);
           const completedDateLabel = formatShortTrDate(completedAt);
           const isRest = Boolean(day.isRestDay);
+
+          const renderDayExercises = () =>
+            day.exercises.length > 0 ? (
+              <div className="exercise-list">
+                {day.exercises.map((ex, idx) => {
+                  const mov = movementMap[ex.movementId];
+                  const pres = ex.byLevel[preferences.level];
+                  const userPr = personalRecords[ex.movementId]?.oneRepMaxKg;
+                  const weightLabel = pres.weightKg
+                    ? formatPrescriptionWeight(
+                        pres.weightKg,
+                        preferences.gender,
+                        preferences.unit,
+                        userPr
+                      )
+                    : null;
+                  const displayName = mov?.name ?? ex.movementId;
+
+                  return (
+                    <div key={`${day.id}-${ex.movementId}-${idx}`} className="exercise-row">
+                      <div
+                        className="exercise-thumb"
+                        role={mov ? 'button' : undefined}
+                        tabIndex={mov ? 0 : undefined}
+                        aria-label={mov ? `${mov.name} tekniğini incele` : undefined}
+                        style={{ cursor: mov ? 'pointer' : 'default' }}
+                        onClick={() => mov && onInspectMovement(mov)}
+                        onKeyDown={(e) => {
+                          if (mov && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            onInspectMovement(mov);
+                          }
+                        }}
+                        title={mov ? `${mov.name} tekniğini incele` : undefined}
+                      >
+                        {mov ? (
+                          <MovementAnimation
+                            media={mov.media}
+                            compact
+                            movementName={mov.name}
+                          />
+                        ) : (
+                          <span className="font-mono text-xs muted">WOD</span>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                          {mov ? (
+                            <button
+                              type="button"
+                              onClick={() => onInspectMovement(mov)}
+                              style={{
+                                border: 'none',
+                                background: 'transparent',
+                                padding: 0,
+                                color: 'var(--text-primary)',
+                                fontWeight: 700,
+                                fontSize: '0.98rem',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                textDecoration: 'underline',
+                                textDecorationColor: 'var(--border-strong)',
+                                textUnderlineOffset: 3,
+                              }}
+                            >
+                              {displayName}
+                              <Eye size={13} style={{ color: 'var(--accent)' }} />
+                            </button>
+                          ) : (
+                            <strong>{displayName}</strong>
+                          )}
+
+                          {pres.variationOverride && (
+                            <span className="tag tag-accent">{pres.variationOverride}</span>
+                          )}
+                        </div>
+
+                        {mov && (
+                          <div className="text-xs muted" style={{ marginTop: 2 }}>
+                            {mov.turkishSubtitle}
+                          </div>
+                        )}
+
+                        <div className="exercise-specs">
+                          <span className="spec-pill">
+                            {pres.sets ? `${pres.sets}×${pres.reps}` : pres.reps}
+                          </span>
+                          {weightLabel && (
+                            <span className="spec-pill weight">{weightLabel}</span>
+                          )}
+                          {pres.restSec !== undefined && pres.restSec > 0 && (
+                            <span className="spec-pill rest">
+                              Dinlenme: {formatRestReadable(pres.restSec)}
+                            </span>
+                          )}
+                        </div>
+
+                        {pres.note && (
+                          <div className="text-xs muted" style={{ marginTop: 5 }}>
+                            Not: {pres.note}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="exercise-row-right">
+                        {mov && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => onInspectMovement(mov)}
+                          >
+                            Teknik
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null;
 
           return (
             <article
@@ -490,6 +614,37 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
                       </p>
                     </div>
                   </div>
+
+                  {day.exercises.length > 0 && (
+                    <>
+                      <div className="chip-row" style={{ marginTop: 4 }}>
+                        <span className="spec-pill">{FORMAT_LABELS[day.mainFormat].label}</span>
+                        {day.rounds ? <span className="spec-pill">{day.rounds} Tur</span> : null}
+                        {day.restBetweenRoundsSec ? (
+                          <span className="spec-pill rest">
+                            Tur Arası: {formatRestReadable(day.restBetweenRoundsSec)}
+                          </span>
+                        ) : null}
+                      </div>
+                      {renderDayExercises()}
+                      <div
+                        className="row"
+                        style={{
+                          justifyContent: 'flex-end',
+                          paddingTop: 10,
+                          borderTop: '1px solid var(--border-hairline)',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => launchDayInTimer(selectedProgram, selectedWeek, day)}
+                        >
+                          <Play size={15} /> Toparlanma Akışını Başlat
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               ) : (
                 /* Normal Antrenman Günü İçeriği */
@@ -543,113 +698,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
                     </p>
 
                     {/* Seviyeye Uyarlı Hareket Listesi */}
-                    {day.exercises.length > 0 && (
-                      <div className="exercise-list">
-                        {day.exercises.map((ex, idx) => {
-                          const mov = movementMap[ex.movementId];
-                          const pres = ex.byLevel[preferences.level];
-                          const userPr = personalRecords[ex.movementId]?.oneRepMaxKg;
-                          const weightLabel = formatPrescriptionWeight(
-                            pres.weightKg,
-                            preferences.gender,
-                            preferences.unit,
-                            userPr
-                          );
-                          const displayName = mov?.name ?? ex.movementId;
-
-                          return (
-                            <div key={`${day.id}-${ex.movementId}-${idx}`} className="exercise-row">
-                              <div
-                                className="exercise-thumb"
-                                style={{ cursor: mov ? 'pointer' : 'default' }}
-                                onClick={() => mov && onInspectMovement(mov)}
-                                title={mov ? `${mov.name} tekniğini incele` : undefined}
-                              >
-                                {mov ? (
-                                  <MovementAnimation
-                                    media={mov.media}
-                                    compact
-                                    movementName={mov.name}
-                                  />
-                                ) : (
-                                  <span className="font-mono text-xs muted">WOD</span>
-                                )}
-                              </div>
-
-                              <div>
-                                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                                  {mov ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => onInspectMovement(mov)}
-                                      style={{
-                                        border: 'none',
-                                        background: 'transparent',
-                                        padding: 0,
-                                        color: 'var(--text-primary)',
-                                        fontWeight: 700,
-                                        fontSize: '0.98rem',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: 6,
-                                        textDecoration: 'underline',
-                                        textDecorationColor: 'var(--border-strong)',
-                                        textUnderlineOffset: 3,
-                                      }}
-                                    >
-                                      {displayName}
-                                      <Eye size={13} style={{ color: 'var(--accent)' }} />
-                                    </button>
-                                  ) : (
-                                    <strong>{displayName}</strong>
-                                  )}
-
-                                  {pres.variationOverride && (
-                                    <span className="tag tag-accent">{pres.variationOverride}</span>
-                                  )}
-                                </div>
-
-                                {mov && (
-                                  <div className="text-xs muted" style={{ marginTop: 2 }}>
-                                    {mov.turkishSubtitle}
-                                  </div>
-                                )}
-
-                                <div className="exercise-specs">
-                                  <span className="spec-pill">
-                                    {pres.sets ? `${pres.sets}×${pres.reps}` : pres.reps}
-                                  </span>
-                                  <span className="spec-pill weight">{weightLabel}</span>
-                                  {pres.restSec !== undefined && pres.restSec > 0 && (
-                                    <span className="spec-pill rest">
-                                      Dinlenme: {formatRestReadable(pres.restSec)}
-                                    </span>
-                                  )}
-                                </div>
-
-                                {pres.note && (
-                                  <div className="text-xs muted" style={{ marginTop: 5 }}>
-                                    Not: {pres.note}
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="exercise-row-right">
-                                {mov && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-secondary btn-sm"
-                                    onClick={() => onInspectMovement(mov)}
-                                  >
-                                    Teknik
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                    {renderDayExercises()}
                   </div>
 
                   {/* Soğuma & Zamanlayıcı Başlat Alt Bandı */}

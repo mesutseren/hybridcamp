@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Clock,
@@ -51,6 +51,11 @@ const CATEGORY_TABS: { id: string; label: string }[] = [
   { id: 'home_minimal', label: 'Evde Ekipmansız' },
   { id: 'custom', label: 'Benim WOD’larım' },
 ];
+
+function formatRepsPill(reps: string): string {
+  const trimmed = reps.trim();
+  return /^\d+([–-]\d+)*$/.test(trimmed) ? `${trimmed} Tekrar` : trimmed;
+}
 
 function convertCustomWodToWorkout(cw: CustomWod, movementMap: Record<string, Movement>): Workout {
   const equipmentSet = new Set<EquipmentId>();
@@ -130,6 +135,17 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
   const [logNotes, setLogNotes] = useState('');
   const [logSavedFeedback, setLogSavedFeedback] = useState(false);
 
+  useEffect(() => {
+    if (!showLogModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowLogModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showLogModal]);
+
   const allWorkouts = useMemo(() => {
     const converted = customWods.map((cw) => convertCustomWodToWorkout(cw, movementMap));
     return [...converted, ...WORKOUTS];
@@ -178,7 +194,7 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
       durationSec: block.durationSec ?? block.timeCapSec ?? 600,
       timeCapSec: block.timeCapSec,
       rounds: block.rounds ?? block.exercises[0]?.byLevel[level]?.sets ?? 4,
-      workSec: block.workSec ?? 20,
+      workSec: block.workSec ?? (block.format === 'tabata' ? 20 : undefined),
       restSec: block.restBetweenRoundsSec ?? block.restBetweenSetsSec ?? firstExRest ?? 60,
       restBetweenSetsSec: block.restBetweenSetsSec ?? firstExRest ?? 90,
       restBetweenMovementsSec: block.restBetweenMovementsSec ?? 15,
@@ -366,8 +382,17 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
                           <div key={`${block.id}-${ex.movementId}-${idx}`} className="exercise-row">
                             <div
                               className="exercise-thumb"
+                              role={mov ? 'button' : undefined}
+                              tabIndex={mov ? 0 : undefined}
+                              aria-label={mov ? `${mov.name} yapılışını incele` : undefined}
                               onClick={() => mov && onInspectMovement(mov)}
-                              style={{ cursor: 'pointer' }}
+                              onKeyDown={(e) => {
+                                if (mov && (e.key === 'Enter' || e.key === ' ')) {
+                                  e.preventDefault();
+                                  onInspectMovement(mov);
+                                }
+                              }}
+                              style={{ cursor: mov ? 'pointer' : 'default' }}
                               title="Hareket yapılışını incele"
                             >
                               {mov && (
@@ -393,7 +418,7 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
                               )}
                               <div className="exercise-specs">
                                 {pres.sets && <span className="spec-pill">{pres.sets} Set</span>}
-                                <span className="spec-pill">{pres.reps} Tekrar</span>
+                                <span className="spec-pill">{formatRepsPill(pres.reps)}</span>
                                 {weightLabel && (
                                   <span className="spec-pill weight">{weightLabel}</span>
                                 )}
@@ -486,12 +511,15 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
           <div className="modal-backdrop" onClick={() => setShowLogModal(false)}>
             <div
               className="modal-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="log-modal-title"
               style={{ maxWidth: 480 }}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="modal-header">
                 <div>
-                  <h2 style={{ fontSize: '1.5rem', textTransform: 'uppercase' }}>
+                  <h2 id="log-modal-title" style={{ fontSize: '1.5rem', textTransform: 'uppercase' }}>
                     Skoru Günlüğe Kaydet
                   </h2>
                   <div className="text-sm muted">
@@ -501,6 +529,7 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
                 <button
                   type="button"
                   className="icon-btn"
+                  aria-label="Kapat"
                   onClick={() => setShowLogModal(false)}
                 >
                   <X size={16} />
@@ -645,7 +674,15 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
               key={wod.id}
               id={`wod-card-${wod.id}`}
               className="surface wod-card"
+              role="button"
+              tabIndex={0}
               onClick={() => setSelectedWorkoutId(wod.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedWorkoutId(wod.id);
+                }
+              }}
             >
               <div className="wod-card-top">
                 <span className="tag tag-accent">{FORMAT_LABELS[wod.primaryFormat].short}</span>

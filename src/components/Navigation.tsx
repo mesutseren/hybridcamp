@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Dumbbell,
   Flame,
@@ -13,6 +13,8 @@ import {
   Moon,
   Volume2,
   VolumeX,
+  MoreHorizontal,
+  X,
 } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/brand';
 import { LEVEL_META } from '../types/training';
@@ -57,6 +59,10 @@ const NAV_ITEMS: { id: NavTab; label: string; shortLabel: string; icon: React.Re
 ];
 
 const LEVELS: Level[] = ['beginner', 'intermediate', 'experienced', 'expert'];
+
+const MOBILE_PRIMARY_TAB_IDS: NavTab[] = ['workouts', 'programs', 'timer', 'movements'];
+const MOBILE_MORE_TAB_IDS: NavTab[] = ['mobility', 'builder', 'studio', 'tools', 'logbook'];
+const LEVEL_INDEPENDENT_TABS: NavTab[] = ['timer', 'mobility', 'studio', 'tools', 'logbook'];
 
 export const Sidebar: React.FC<NavigationProps> = ({
   activeTab,
@@ -108,6 +114,7 @@ export const Sidebar: React.FC<NavigationProps> = ({
               id={`nav-${item.id}`}
               type="button"
               className={`nav-item ${activeTab === item.id ? 'active' : ''}`}
+              aria-current={activeTab === item.id ? 'page' : undefined}
               onClick={() => onChangeTab(item.id)}
             >
               {item.icon}
@@ -121,10 +128,11 @@ export const Sidebar: React.FC<NavigationProps> = ({
       <div className="sidebar-settings">
         <div>
           <span className="setting-label">Ağırlık Standardı</span>
-          <div className="segmented cols-2">
+          <div className="segmented cols-2" role="group" aria-label="Ağırlık standardı seçimi">
             <button
               type="button"
               className={`segmented-btn ${preferences.gender === 'male' ? 'active' : ''}`}
+              aria-pressed={preferences.gender === 'male'}
               onClick={() => onUpdatePreferences({ gender: 'male' })}
             >
               Erkek
@@ -132,6 +140,7 @@ export const Sidebar: React.FC<NavigationProps> = ({
             <button
               type="button"
               className={`segmented-btn ${preferences.gender === 'female' ? 'active' : ''}`}
+              aria-pressed={preferences.gender === 'female'}
               onClick={() => onUpdatePreferences({ gender: 'female' })}
             >
               Kadın
@@ -142,10 +151,11 @@ export const Sidebar: React.FC<NavigationProps> = ({
         <div className="row" style={{ gap: 8 }}>
           <div style={{ flex: 1 }}>
             <span className="setting-label">Birim</span>
-            <div className="segmented cols-2">
+            <div className="segmented cols-2" role="group" aria-label="Ağırlık birimi seçimi">
               <button
                 type="button"
                 className={`segmented-btn ${preferences.unit === 'kg' ? 'active' : ''}`}
+                aria-pressed={preferences.unit === 'kg'}
                 onClick={() => onUpdatePreferences({ unit: 'kg' })}
               >
                 KG
@@ -153,6 +163,7 @@ export const Sidebar: React.FC<NavigationProps> = ({
               <button
                 type="button"
                 className={`segmented-btn ${preferences.unit === 'lb' ? 'active' : ''}`}
+                aria-pressed={preferences.unit === 'lb'}
                 onClick={() => onUpdatePreferences({ unit: 'lb' })}
               >
                 LB
@@ -169,7 +180,16 @@ export const Sidebar: React.FC<NavigationProps> = ({
               onClick={() =>
                 onUpdatePreferences({ theme: preferences.theme === 'dark' ? 'light' : 'dark' })
               }
-              title="Tema değiştir"
+              title={
+                preferences.theme === 'dark'
+                  ? 'Açık Tebeşir temaya geç'
+                  : 'Koyu Box temaya geç'
+              }
+              aria-label={
+                preferences.theme === 'dark'
+                  ? 'Tema değiştir: Açık Tebeşir temaya geç'
+                  : 'Tema değiştir: Koyu Box temaya geç'
+              }
             >
               {preferences.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
             </button>
@@ -207,6 +227,8 @@ export const MobileHeader: React.FC<{
         type="button"
         className="icon-btn"
         onClick={() => onUpdatePreferences({ unit: preferences.unit === 'kg' ? 'lb' : 'kg' })}
+        aria-label={`Birim değiştir: KG / LB (aktif: ${preferences.unit.toUpperCase()})`}
+        title="Birim değiştir (KG / LB)"
       >
         {preferences.unit.toUpperCase()}
       </button>
@@ -216,6 +238,8 @@ export const MobileHeader: React.FC<{
         onClick={() =>
           onUpdatePreferences({ gender: preferences.gender === 'male' ? 'female' : 'male' })
         }
+        aria-label={`Ağırlık profili değiştir: Erkek / Kadın (aktif: ${preferences.gender === 'male' ? 'Erkek' : 'Kadın'})`}
+        title="Ağırlık profili değiştir (Erkek / Kadın)"
       >
         {preferences.gender === 'male' ? 'E' : 'K'}
       </button>
@@ -225,7 +249,12 @@ export const MobileHeader: React.FC<{
         onClick={() =>
           onUpdatePreferences({ theme: preferences.theme === 'dark' ? 'light' : 'dark' })
         }
-        aria-label="Tema değiştir"
+        aria-label={
+          preferences.theme === 'dark'
+            ? 'Tema değiştir: Açık Tebeşir temaya geç'
+            : 'Tema değiştir: Koyu Box temaya geç'
+        }
+        title="Tema değiştir"
       >
         {preferences.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
       </button>
@@ -236,60 +265,185 @@ export const MobileHeader: React.FC<{
 export const TopContextBar: React.FC<{
   preferences: UserPreferences;
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
-}> = ({ preferences, onUpdatePreferences }) => (
-  <div className="top-context-bar" role="region" aria-label="Seviye ve hızlı ayarlar">
-    <div className="level-strip">
-      <span className="text-xs muted" style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', marginRight: 4 }}>
-        Seviye:
-      </span>
-      {LEVELS.map((lvl) => {
-        const meta = LEVEL_META[lvl];
-        return (
-          <button
-            key={lvl}
-            id={`level-pill-${lvl}`}
-            type="button"
-            className={`level-pill ${preferences.level === lvl ? 'active' : ''}`}
-            onClick={() => onUpdatePreferences({ level: lvl })}
-            title={meta.description}
-          >
-            <span className="level-pill-num">L{meta.order}</span>
-            <span>{meta.label}</span>
-          </button>
-        );
-      })}
-    </div>
+  activeTab?: NavTab;
+  compact?: boolean;
+}> = ({ preferences, onUpdatePreferences, activeTab, compact = false }) => {
+  const hideLevelOnMobile = Boolean(
+    compact || (activeTab && LEVEL_INDEPENDENT_TABS.includes(activeTab))
+  );
 
-    <div className="quick-toggles">
-      <button
-        type="button"
-        id="btn-sound-toggle"
-        className="icon-btn"
-        onClick={() => onUpdatePreferences({ soundEnabled: !preferences.soundEnabled })}
-        title={preferences.soundEnabled ? 'Sayaç seslerini kapat' : 'Sayaç seslerini aç'}
-      >
-        {preferences.soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-        <span>{preferences.soundEnabled ? 'Ses Açık' : 'Sessiz'}</span>
-      </button>
+  return (
+    <div
+      className={`top-context-bar ${hideLevelOnMobile ? 'mobile-level-hidden' : ''}`}
+      role="region"
+      aria-label="Seviye ve hızlı ayarlar"
+    >
+      <div className="level-strip" role="group" aria-label="Antrenman seviyesi seçimi">
+        <span
+          className="text-xs muted"
+          style={{
+            fontWeight: 700,
+            textTransform: 'uppercase',
+            letterSpacing: '0.07em',
+            marginRight: 4,
+          }}
+        >
+          Seviye:
+        </span>
+        {LEVELS.map((lvl) => {
+          const meta = LEVEL_META[lvl];
+          const isActive = preferences.level === lvl;
+          return (
+            <button
+              key={lvl}
+              id={`level-pill-${lvl}`}
+              type="button"
+              className={`level-pill ${isActive ? 'active' : ''}`}
+              aria-pressed={isActive}
+              aria-label={`Seviye ${meta.order}: ${meta.label}`}
+              onClick={() => onUpdatePreferences({ level: lvl })}
+              title={meta.description}
+            >
+              <span className="level-pill-num">L{meta.order}</span>
+              <span>{meta.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="quick-toggles">
+        <button
+          type="button"
+          id="btn-sound-toggle"
+          className="icon-btn"
+          aria-pressed={preferences.soundEnabled}
+          aria-label={preferences.soundEnabled ? 'Ses efektlerini kapat' : 'Ses efektlerini aç'}
+          onClick={() => onUpdatePreferences({ soundEnabled: !preferences.soundEnabled })}
+          title={preferences.soundEnabled ? 'Sayaç seslerini kapat' : 'Sayaç seslerini aç'}
+        >
+          {preferences.soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+          <span>{preferences.soundEnabled ? 'Ses Açık' : 'Sessiz'}</span>
+        </button>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 export const MobileBottomNav: React.FC<{
   activeTab: NavTab;
   onChangeTab: (tab: NavTab) => void;
-}> = ({ activeTab, onChangeTab }) => (
-  <nav className="mobile-bottom-nav" aria-label="Mobil alt menü">
-    {NAV_ITEMS.map((item) => (
-      <button
-        key={item.id}
-        type="button"
-        className={`mobile-tab ${activeTab === item.id ? 'active' : ''}`}
-        onClick={() => onChangeTab(item.id)}
-      >
-        {item.icon}
-        <span>{item.shortLabel}</span>
-      </button>
-    ))}
-  </nav>
-);
+}> = ({ activeTab, onChangeTab }) => {
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  const primaryItems = MOBILE_PRIMARY_TAB_IDS.map(
+    (id) => NAV_ITEMS.find((item) => item.id === id)!
+  );
+  const moreItems = MOBILE_MORE_TAB_IDS.map(
+    (id) => NAV_ITEMS.find((item) => item.id === id)!
+  );
+  const isMoreTabActive = MOBILE_MORE_TAB_IDS.includes(activeTab);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMoreOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreOpen]);
+
+  const handleSelectTab = (tab: NavTab) => {
+    setMoreOpen(false);
+    onChangeTab(tab);
+  };
+
+  return (
+    <>
+      <nav className="mobile-bottom-nav" aria-label="Mobil alt menü">
+        {primaryItems.map((item) => {
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`mobile-tab ${isActive ? 'active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={item.label}
+              onClick={() => handleSelectTab(item.id)}
+            >
+              {item.icon}
+              <span>{item.shortLabel}</span>
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          className={`mobile-tab ${isMoreTabActive || moreOpen ? 'active' : ''}`}
+          aria-expanded={moreOpen}
+          aria-haspopup="dialog"
+          aria-label="Daha fazla menü seçeneği"
+          onClick={() => setMoreOpen((open) => !open)}
+        >
+          <MoreHorizontal size={19} />
+          <span>Daha Fazla</span>
+        </button>
+      </nav>
+
+      {moreOpen && (
+        <div
+          className="mobile-more-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Diğer uygulama sekmeleri"
+          onClick={() => setMoreOpen(false)}
+        >
+          <div className="mobile-more-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="mobile-more-header">
+              <div>
+                <div className="font-display" style={{ fontSize: '1.25rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                  Diğer Bölümler
+                </div>
+                <div className="text-xs muted">Mobilite, WOD Oluşturucu, Hoca Stüdyosu ve Araçlar</div>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Menüyü kapat"
+                onClick={() => setMoreOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="mobile-more-grid">
+              {moreItems.map((item) => {
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`mobile-more-item ${isActive ? 'active' : ''}`}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => handleSelectTab(item.id)}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};

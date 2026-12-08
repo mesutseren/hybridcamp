@@ -10,6 +10,12 @@ import {
   Coffee,
   Flame,
   Volume2,
+  VolumeX,
+  Mic,
+  MicOff,
+  Maximize2,
+  Minimize2,
+  Sun,
   BookmarkCheck,
 } from 'lucide-react';
 import type {
@@ -24,8 +30,11 @@ import {
   playFinishFanfare,
   playGoBeep,
   playRestBeep,
+  speakCue,
+  unlockAudio,
 } from '../utils/audio';
 import { formatRestReadable, formatSeconds } from '../utils/units';
+import { useWakeLock } from '../utils/useWakeLock';
 
 type TimerMode = 'for_time' | 'amrap' | 'emom' | 'interval' | 'strength';
 type TimerPhase = 'idle' | 'prep' | 'work' | 'rest' | 'done';
@@ -36,6 +45,46 @@ interface TimerViewProps {
   onSaveQuickLog: (entry: Omit<WorkoutLogEntry, 'id'>) => void;
 }
 
+interface DerivedInitialConfig {
+  mode: TimerMode;
+  title: string;
+  durationMin: number;
+  roundsTotal: number;
+  workSec: number;
+  fixedWorkEnabled: boolean;
+  restSec: number;
+  emomIntervalSec: number;
+  strengthRestSec: number;
+  initialSec: number;
+  initialPhaseTotalSec: number;
+}
+
+interface TimerEngineRef {
+  phase: TimerPhase;
+  currentRound: number;
+  phaseStartAtMs: number;
+  phaseEndAtMs: number;
+  phaseTotalSec: number;
+  pausedRemainderMs: number;
+  lastBeepSec: number | null;
+  sessionStartedAtMs: number | null;
+  sessionElapsedBeforePauseMs: number;
+  quickRestEndAtMs: number | null;
+  quickRestPausedMs: number | null;
+  quickRestLastBeepSec: number | null;
+}
+
+interface TimerConfigSnapshot {
+  mode: TimerMode;
+  durationMin: number;
+  roundsTotal: number;
+  workSec: number;
+  fixedWorkEnabled: boolean;
+  restSec: number;
+  emomIntervalSec: number;
+  strengthRestSec: number;
+}
+
 function mapFormatToTimerMode(format: WodFormat): TimerMode {
   if (format === 'amrap') return 'amrap';
   if (format === 'emom') return 'emom';
@@ -44,382 +93,756 @@ function mapFormatToTimerMode(format: WodFormat): TimerMode {
   return 'for_time';
 }
 
+function deriveInitialConfig(preset: TimerPresetPayload | null): DerivedInitialConfig {
+  if (!preset) {
+    return {
+      mode: 'interval',
+      title: 'Serbest Box Zamanlayıcısı',
+      durationMin: 12,
+      roundsTotal: 8,
+      workSec: 40,
+      fixedWorkEnabled: true,
+      restSec: 20,
+      emomIntervalSec: 60,
+      strengthRestSec: 120,
+      initialSec: 40,
+      initialPhaseTotalSec: 40,
+    };
+  }
+
+  const mapped = mapFormatToTimerMode(preset.format);
+  let durationMin = 12;
+  let roundsTotal = 8;
+  let workSec = 40;
+  let fixedWorkEnabled = true;
+  let restSec = 20;
+  let emomIntervalSec = 60;
+  let strengthRestSec = 120;
+  let initialSec = 0;
+  let initialPhaseTotalSec = 60;
+
+  if (mapped === 'amrap' || mapped === 'for_time') {
+    durationMin = Math.max(1, Math.round((preset.durationSec ?? preset.timeCapSec ?? 600) / 60));
+    initialSec = mapped === 'amrap' ? durationMin * 60 : 0;
+    initialPhaseTotalSec = durationMin * 60;
+  } else if (mapped === 'emom') {
+    emomIntervalSec = Math.max(15, preset.intervalSec ?? 60);
+    roundsTotal =
+      preset.rounds ?? Math.max(1, Math.round((preset.durationSec ?? 600) / emomIntervalSec));
+    initialSec = emomIntervalSec;
+    initialPhaseTotalSec = emomIntervalSec;
+  } else if (mapped === 'interval') {
+    const isRoundsWithRest = preset.format === 'rounds_with_rest';
+    const hasExplicitWork = typeof preset.workSec === 'number' && preset.workSec > 0;
+    fixedWorkEnabled = isRoundsWithRest ? hasExplicitWork : true;
+    workSec = hasExplicitWork ? preset.workSec! : isRoundsWithRest ? 60 : 20;
+    restSec = Math.max(0, preset.restSec ?? preset.restBetweenSetsSec ?? (isRoundsWithRest ? 60 : 10));
+    roundsTotal = Math.max(1, preset.rounds ?? (isRoundsWithRest ? 4 : 8));
+    initialSec = fixedWorkEnabled ? workSec : 0;
+    initialPhaseTotalSec = fixedWorkEnabled ? workSec : Math.max(1, restSec);
+  } else {
+    roundsTotal = Math.max(1, preset.rounds ?? 5);
+    strengthRestSec = Math.max(15, preset.restBetweenSetsSec ?? preset.restSec ?? 120);
+    initialSec = 0;
+    initialPhaseTotalSec = strengthRestSec;
+  }
+
+  return {
+    mode: mapped,
+    title: preset.title,
+    durationMin,
+    roundsTotal,
+    workSec,
+    fixedWorkEnabled,
+    restSec,
+    emomIntervalSec,
+    strengthRestSec,
+    initialSec,
+    initialPhaseTotalSec,
+  };
+}
+
+function isCountUpWorkPhase(mode: TimerMode, fixedWorkEnabled: boolean, phase: TimerPhase): boolean {
+  if (phase !== 'work') return false;
+  if (mode === 'for_time' || mode === 'strength') return true;
+  if (mode === 'interval' && !fixedWorkEnabled) return true;
+  return false;
+}
+
 export const TimerView: React.FC<TimerViewProps> = ({
   preset,
   preferences,
   onSaveQuickLog,
 }) => {
-  const [mode, setMode] = useState<TimerMode>('interval');
-  const [title, setTitle] = useState('Serbest Box Zamanlayıcısı');
+  const initialConfig = deriveInitialConfig(preset);
+
+  const [mode, setMode] = useState<TimerMode>(initialConfig.mode);
+  const [title, setTitle] = useState(initialConfig.title);
   const [prepEnabled, setPrepEnabled] = useState(true);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Yapılandırma değerleri
-  const [durationMin, setDurationMin] = useState(12); // AMRAP / For Time cap
-  const [roundsTotal, setRoundsTotal] = useState(8); // EMOM / Interval / Strength
-  const [workSec, setWorkSec] = useState(40);
-  const [restSec, setRestSec] = useState(20);
-  const [emomIntervalSec, setEmomIntervalSec] = useState(60);
-  const [strengthRestSec, setStrengthRestSec] = useState(120);
+  const [durationMin, setDurationMin] = useState(initialConfig.durationMin);
+  const [roundsTotal, setRoundsTotal] = useState(initialConfig.roundsTotal);
+  const [workSec, setWorkSec] = useState(initialConfig.workSec);
+  const [fixedWorkEnabled, setFixedWorkEnabled] = useState(initialConfig.fixedWorkEnabled);
+  const [restSec, setRestSec] = useState(initialConfig.restSec);
+  const [emomIntervalSec, setEmomIntervalSec] = useState(initialConfig.emomIntervalSec);
+  const [strengthRestSec, setStrengthRestSec] = useState(initialConfig.strengthRestSec);
 
-  // Canlı zamanlayıcı durumu
+  // Canlı zamanlayıcı görünüm durumu
   const [phase, setPhase] = useState<TimerPhase>('idle');
   const [isRunning, setIsRunning] = useState(false);
-  const [currentSec, setCurrentSec] = useState(0);
-  const [phaseTotalSec, setPhaseTotalSec] = useState(1);
+  const [currentSec, setCurrentSec] = useState(initialConfig.initialSec);
+  const [phaseTotalSec, setPhaseTotalSec] = useState(initialConfig.initialPhaseTotalSec);
   const [currentRound, setCurrentRound] = useState(1);
   const [completedRounds, setCompletedRounds] = useState(0);
   const [extraReps, setExtraReps] = useState(0);
 
-  // Hızlı hareket/set arası dinlenme sayacı (For Time & AMRAP içinde opsiyonel kullanım)
+  // Hızlı hareket/set arası dinlenme sayacı (For Time & AMRAP içinde opsiyonel)
   const [quickRestSec, setQuickRestSec] = useState<number | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
 
   const soundRef = useRef(preferences.soundEnabled);
-  soundRef.current = preferences.soundEnabled;
+  const voiceRef = useRef(voiceEnabled);
+  const configRef = useRef<TimerConfigSnapshot>({
+    mode,
+    durationMin,
+    roundsTotal,
+    workSec,
+    fixedWorkEnabled,
+    restSec,
+    emomIntervalSec,
+    strengthRestSec,
+  });
 
-  // Dışarıdan gelen WOD / Blok ön ayarını yükle
+  const engineRef = useRef<TimerEngineRef>({
+    phase: 'idle',
+    currentRound: 1,
+    phaseStartAtMs: 0,
+    phaseEndAtMs: 0,
+    phaseTotalSec: initialConfig.initialPhaseTotalSec,
+    pausedRemainderMs: 0,
+    lastBeepSec: null,
+    sessionStartedAtMs: null,
+    sessionElapsedBeforePauseMs: 0,
+    quickRestEndAtMs: null,
+    quickRestPausedMs: null,
+    quickRestLastBeepSec: null,
+  });
+
   useEffect(() => {
-    if (!preset) return;
-    const mapped = mapFormatToTimerMode(preset.format);
-    setMode(mapped);
-    setTitle(preset.title);
-    setIsRunning(false);
-    setPhase('idle');
-    setCurrentRound(1);
-    setCompletedRounds(0);
-    setExtraReps(0);
-    setQuickRestSec(null);
+    soundRef.current = preferences.soundEnabled;
+  }, [preferences.soundEnabled]);
 
-    if (mapped === 'amrap' || mapped === 'for_time') {
-      const mins = Math.max(1, Math.round((preset.durationSec ?? preset.timeCapSec ?? 600) / 60));
-      setDurationMin(mins);
-      setCurrentSec(mapped === 'amrap' ? mins * 60 : 0);
-      setPhaseTotalSec(mins * 60);
-    } else if (mapped === 'emom') {
-      const iv = preset.intervalSec ?? 60;
-      const r = preset.rounds ?? Math.max(1, Math.round((preset.durationSec ?? 600) / iv));
-      setEmomIntervalSec(iv);
-      setRoundsTotal(r);
-      setCurrentSec(iv);
-      setPhaseTotalSec(iv);
-    } else if (mapped === 'interval') {
-      setWorkSec(preset.workSec ?? 20);
-      setRestSec(preset.restSec ?? 10);
-      setRoundsTotal(preset.rounds ?? 8);
-      setCurrentSec(preset.workSec ?? 20);
-      setPhaseTotalSec(preset.workSec ?? 20);
-    } else if (mapped === 'strength') {
-      setRoundsTotal(preset.rounds ?? 5);
-      setStrengthRestSec(preset.restBetweenSetsSec ?? preset.restSec ?? 120);
-      setCurrentSec(0);
-      setPhaseTotalSec(preset.restBetweenSetsSec ?? 120);
-    }
-  }, [preset]);
+  useEffect(() => {
+    voiceRef.current = voiceEnabled;
+  }, [voiceEnabled]);
 
-  // Mod değiştiğinde idle görünümünü sıfırla
-  const selectMode = (nextMode: TimerMode) => {
-    setIsRunning(false);
-    setPhase('idle');
-    setMode(nextMode);
-    setCurrentRound(1);
-    setCompletedRounds(0);
-    setExtraReps(0);
-    setQuickRestSec(null);
-    if (nextMode === 'amrap') {
-      setCurrentSec(durationMin * 60);
-      setPhaseTotalSec(durationMin * 60);
-    } else if (nextMode === 'for_time') {
-      setCurrentSec(0);
-      setPhaseTotalSec(durationMin * 60);
-    } else if (nextMode === 'emom') {
-      setCurrentSec(emomIntervalSec);
-      setPhaseTotalSec(emomIntervalSec);
-    } else if (nextMode === 'interval') {
-      setCurrentSec(workSec);
-      setPhaseTotalSec(workSec);
-    } else {
-      setCurrentSec(0);
-      setPhaseTotalSec(strengthRestSec);
+  useEffect(() => {
+    configRef.current = {
+      mode,
+      durationMin,
+      roundsTotal,
+      workSec,
+      fixedWorkEnabled,
+      restSec,
+      emomIntervalSec,
+      strengthRestSec,
+    };
+  }, [mode, durationMin, roundsTotal, workSec, fixedWorkEnabled, restSec, emomIntervalSec, strengthRestSec]);
+
+  // Tam ekran modunda Escape ile çıkış
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isFullscreen]);
+
+  const wakeLock = useWakeLock(isRunning && phase !== 'idle' && phase !== 'done');
+
+  const announce = (text: string) => {
+    if (soundRef.current && voiceRef.current) {
+      speakCue(text, true);
     }
   };
 
-  // Başlat / Devam
-  const startTimer = () => {
+  const resetEngineIdle = (nextSec: number, nextTotal: number) => {
+    engineRef.current = {
+      phase: 'idle',
+      currentRound: 1,
+      phaseStartAtMs: 0,
+      phaseEndAtMs: 0,
+      phaseTotalSec: Math.max(1, nextTotal),
+      pausedRemainderMs: 0,
+      lastBeepSec: null,
+      sessionStartedAtMs: null,
+      sessionElapsedBeforePauseMs: 0,
+      quickRestEndAtMs: null,
+      quickRestPausedMs: null,
+      quickRestLastBeepSec: null,
+    };
+    setIsRunning(false);
+    setPhase('idle');
+    setCurrentRound(1);
+    setCompletedRounds(0);
+    setExtraReps(0);
+    setQuickRestSec(null);
+    setCurrentSec(nextSec);
+    setPhaseTotalSec(Math.max(1, nextTotal));
+  };
+
+  const getIdleDisplayValues = (
+    targetMode: TimerMode,
+    cfg: TimerConfigSnapshot
+  ): { sec: number; total: number } => {
+    if (targetMode === 'amrap') {
+      return { sec: cfg.durationMin * 60, total: cfg.durationMin * 60 };
+    }
+    if (targetMode === 'for_time') {
+      return { sec: 0, total: cfg.durationMin * 60 };
+    }
+    if (targetMode === 'emom') {
+      return { sec: cfg.emomIntervalSec, total: cfg.emomIntervalSec };
+    }
+    if (targetMode === 'interval') {
+      return cfg.fixedWorkEnabled
+        ? { sec: cfg.workSec, total: cfg.workSec }
+        : { sec: 0, total: Math.max(1, cfg.restSec) };
+    }
+    return { sec: 0, total: cfg.strengthRestSec };
+  };
+
+  const selectMode = (nextMode: TimerMode) => {
+    setMode(nextMode);
+    const nextCfg: TimerConfigSnapshot = { ...configRef.current, mode: nextMode };
+    const { sec, total } = getIdleDisplayValues(nextMode, nextCfg);
+    resetEngineIdle(sec, total);
+  };
+
+  const enterWorkPhaseNow = (now: number, targetMode: TimerMode, roundNum: number) => {
+    const cfg = configRef.current;
+    const eng = engineRef.current;
+    eng.phase = 'work';
+    eng.currentRound = roundNum;
+    eng.lastBeepSec = null;
+
+    if (targetMode === 'for_time') {
+      eng.phaseStartAtMs = now;
+      eng.phaseTotalSec = Math.max(1, cfg.durationMin * 60);
+      setCurrentSec(0);
+      setPhaseTotalSec(eng.phaseTotalSec);
+    } else if (targetMode === 'amrap') {
+      const dur = Math.max(1, cfg.durationMin * 60);
+      eng.phaseEndAtMs = now + dur * 1000;
+      eng.phaseTotalSec = dur;
+      setCurrentSec(dur);
+      setPhaseTotalSec(dur);
+    } else if (targetMode === 'emom') {
+      const iv = Math.max(1, cfg.emomIntervalSec);
+      eng.phaseEndAtMs = now + iv * 1000;
+      eng.phaseTotalSec = iv;
+      setCurrentSec(iv);
+      setPhaseTotalSec(iv);
+    } else if (targetMode === 'interval') {
+      if (cfg.fixedWorkEnabled) {
+        const w = Math.max(1, cfg.workSec);
+        eng.phaseEndAtMs = now + w * 1000;
+        eng.phaseTotalSec = w;
+        setCurrentSec(w);
+        setPhaseTotalSec(w);
+      } else {
+        eng.phaseStartAtMs = now;
+        eng.phaseTotalSec = Math.max(1, cfg.restSec);
+        setCurrentSec(0);
+        setPhaseTotalSec(eng.phaseTotalSec);
+      }
+    } else {
+      eng.phaseStartAtMs = now;
+      eng.phaseTotalSec = Math.max(1, cfg.strengthRestSec);
+      setCurrentSec(0);
+      setPhaseTotalSec(eng.phaseTotalSec);
+    }
+
+    setPhase('work');
+    setCurrentRound(roundNum);
+    playGoBeep(soundRef.current);
+    announce(roundNum === 1 ? 'Başla' : `${roundNum}. tur başla`);
+  };
+
+  const finishSessionNow = (now: number, finalSecValue?: number) => {
+    const eng = engineRef.current;
+    if (eng.sessionStartedAtMs !== null) {
+      eng.sessionElapsedBeforePauseMs += Math.max(0, now - eng.sessionStartedAtMs);
+      eng.sessionStartedAtMs = null;
+    }
+    eng.phase = 'done';
+    eng.quickRestEndAtMs = null;
+    eng.quickRestPausedMs = null;
+    setPhase('done');
+    setIsRunning(false);
+    setQuickRestSec(null);
+    if (finalSecValue !== undefined) {
+      setCurrentSec(finalSecValue);
+    }
+    playFinishFanfare(soundRef.current);
+    announce('Antrenman tamamlandı, harika iş');
+  };
+
+  // Başlat / Devam Et
+  const startOrResumeTimer = () => {
+    unlockAudio();
+    const now = Date.now();
+    const eng = engineRef.current;
+
     if (phase === 'idle' || phase === 'done') {
-      setCurrentRound(1);
       setCompletedRounds(0);
       setExtraReps(0);
       setQuickRestSec(null);
       setSavedNotice(false);
+      eng.sessionElapsedBeforePauseMs = 0;
+      eng.sessionStartedAtMs = now;
+      eng.quickRestEndAtMs = null;
+      eng.quickRestPausedMs = null;
+      eng.quickRestLastBeepSec = null;
 
-      if (mode === 'strength') {
-        setPhase('work');
-        setCurrentSec(0);
-        setPhaseTotalSec(strengthRestSec);
+      const isManualWork = mode === 'strength' || (mode === 'interval' && !fixedWorkEnabled);
+
+      if (isManualWork || !prepEnabled) {
+        enterWorkPhaseNow(now, mode, 1);
         setIsRunning(true);
-        playGoBeep(soundRef.current);
         return;
       }
 
-      if (prepEnabled) {
-        setPhase('prep');
-        setCurrentSec(5);
-        setPhaseTotalSec(5);
-        setIsRunning(true);
-        playCountdownBeep(soundRef.current);
-      } else {
-        enterInitialWorkPhase();
-      }
-    } else {
+      eng.phase = 'prep';
+      eng.currentRound = 1;
+      eng.phaseEndAtMs = now + 5000;
+      eng.phaseTotalSec = 5;
+      eng.lastBeepSec = 5;
+      setPhase('prep');
+      setCurrentRound(1);
+      setCurrentSec(5);
+      setPhaseTotalSec(5);
       setIsRunning(true);
+      playCountdownBeep(soundRef.current);
+      announce('Hazırlan');
+      return;
     }
+
+    // Duraklatmadan devam et
+    const cfg = configRef.current;
+    if (isCountUpWorkPhase(cfg.mode, cfg.fixedWorkEnabled, eng.phase)) {
+      eng.phaseStartAtMs = now - eng.pausedRemainderMs;
+    } else {
+      eng.phaseEndAtMs = now + Math.max(1000, eng.pausedRemainderMs);
+    }
+    if (eng.quickRestPausedMs !== null && eng.quickRestPausedMs > 0) {
+      eng.quickRestEndAtMs = now + eng.quickRestPausedMs;
+      eng.quickRestPausedMs = null;
+    }
+    eng.sessionStartedAtMs = now;
+    setIsRunning(true);
   };
 
-  const enterInitialWorkPhase = () => {
-    setPhase('work');
-    setIsRunning(true);
-    playGoBeep(soundRef.current);
-    if (mode === 'for_time') {
-      setCurrentSec(0);
-      setPhaseTotalSec(durationMin * 60);
-    } else if (mode === 'amrap') {
-      setCurrentSec(durationMin * 60);
-      setPhaseTotalSec(durationMin * 60);
-    } else if (mode === 'emom') {
-      setCurrentSec(emomIntervalSec);
-      setPhaseTotalSec(emomIntervalSec);
-    } else if (mode === 'interval') {
-      setCurrentSec(workSec);
-      setPhaseTotalSec(workSec);
+  const pauseTimer = () => {
+    const now = Date.now();
+    const eng = engineRef.current;
+    const cfg = configRef.current;
+    if (isCountUpWorkPhase(cfg.mode, cfg.fixedWorkEnabled, eng.phase)) {
+      eng.pausedRemainderMs = Math.max(0, now - eng.phaseStartAtMs);
+    } else {
+      eng.pausedRemainderMs = Math.max(0, eng.phaseEndAtMs - now);
     }
+    if (eng.quickRestEndAtMs !== null) {
+      eng.quickRestPausedMs = Math.max(0, eng.quickRestEndAtMs - now);
+      eng.quickRestEndAtMs = null;
+    }
+    if (eng.sessionStartedAtMs !== null) {
+      eng.sessionElapsedBeforePauseMs += Math.max(0, now - eng.sessionStartedAtMs);
+      eng.sessionStartedAtMs = null;
+    }
+    setIsRunning(false);
   };
 
   const resetTimer = () => {
-    setIsRunning(false);
-    setPhase('idle');
-    setCurrentRound(1);
-    setCompletedRounds(0);
-    setExtraReps(0);
-    setQuickRestSec(null);
-    if (mode === 'amrap') {
-      setCurrentSec(durationMin * 60);
-      setPhaseTotalSec(durationMin * 60);
-    } else if (mode === 'for_time' || mode === 'strength') {
-      setCurrentSec(0);
-    } else if (mode === 'emom') {
-      setCurrentSec(emomIntervalSec);
-      setPhaseTotalSec(emomIntervalSec);
-    } else {
-      setCurrentSec(workSec);
-      setPhaseTotalSec(workSec);
-    }
+    const { sec, total } = getIdleDisplayValues(mode, configRef.current);
+    resetEngineIdle(sec, total);
   };
 
-  // Ana 1 saniyelik hassas zamanlayıcı döngüsü
+  // Duvar saati (Date.now) tabanlı saf 200ms zamanlayıcı döngüsü (drift ve StrictMode güvenli)
   useEffect(() => {
     if (!isRunning) return;
 
-    const timer = window.setInterval(() => {
-      // Hızlı mola sayacı aktifse onu da düşür
-      setQuickRestSec((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
+    const tick = () => {
+      const now = Date.now();
+      const eng = engineRef.current;
+      const cfg = configRef.current;
+
+      // 1) İsteğe bağlı hareket arası hızlı mola sayacı
+      if (eng.quickRestEndAtMs !== null) {
+        const qRemMs = eng.quickRestEndAtMs - now;
+        if (qRemMs <= 0) {
+          eng.quickRestEndAtMs = null;
+          eng.quickRestLastBeepSec = null;
+          setQuickRestSec(null);
           playGoBeep(soundRef.current);
-          return null;
-        }
-        if (prev <= 4) playCountdownBeep(soundRef.current);
-        return prev - 1;
-      });
-
-      setCurrentSec((prev) => {
-        // 1) Hazırlık fazı (5 sn geri sayım)
-        if (phase === 'prep') {
-          if (prev <= 1) {
-            playGoBeep(soundRef.current);
-            setPhase('work');
-            if (mode === 'for_time') {
-              setPhaseTotalSec(durationMin * 60);
-              return 0;
-            }
-            if (mode === 'amrap') {
-              setPhaseTotalSec(durationMin * 60);
-              return durationMin * 60;
-            }
-            if (mode === 'emom') {
-              setPhaseTotalSec(emomIntervalSec);
-              return emomIntervalSec;
-            }
-            setPhaseTotalSec(workSec);
-            return workSec;
-          }
-          if (prev <= 4) playCountdownBeep(soundRef.current);
-          return prev - 1;
-        }
-
-        // 2) For Time (Yukarı sayar, Time Cap'e kadar)
-        if (mode === 'for_time' && phase === 'work') {
-          const cap = durationMin * 60;
-          const next = prev + 1;
-          if (cap > 0 && next >= cap) {
-            setPhase('done');
-            setIsRunning(false);
-            playFinishFanfare(soundRef.current);
-            return cap;
-          }
-          if (cap > 0 && cap - next <= 3 && cap - next > 0) {
+          if (soundRef.current && voiceRef.current) speakCue('Mola bitti, devam', true);
+        } else {
+          const qRemSec = Math.ceil(qRemMs / 1000);
+          setQuickRestSec(qRemSec);
+          if (qRemSec <= 3 && qRemSec >= 1 && eng.quickRestLastBeepSec !== qRemSec) {
+            eng.quickRestLastBeepSec = qRemSec;
             playCountdownBeep(soundRef.current);
           }
-          return next;
         }
+      }
 
-        // 3) AMRAP (Aşağı sayar)
-        if (mode === 'amrap' && phase === 'work') {
-          if (prev <= 1) {
+      // 2) Yukarı sayan çalışma fazları (For Time, Strength Work, Serbest Tur + Dinlenme Work)
+      if (isCountUpWorkPhase(cfg.mode, cfg.fixedWorkEnabled, eng.phase)) {
+        const elapsedSec = Math.max(0, Math.floor((now - eng.phaseStartAtMs) / 1000));
+        if (cfg.mode === 'for_time') {
+          const cap = cfg.durationMin * 60;
+          if (cap > 0 && elapsedSec >= cap) {
+            if (eng.sessionStartedAtMs !== null) {
+              eng.sessionElapsedBeforePauseMs += Math.max(0, now - eng.sessionStartedAtMs);
+              eng.sessionStartedAtMs = null;
+            }
+            eng.phase = 'done';
+            eng.quickRestEndAtMs = null;
             setPhase('done');
             setIsRunning(false);
+            setQuickRestSec(null);
+            setCurrentSec(cap);
             playFinishFanfare(soundRef.current);
-            return 0;
+            if (soundRef.current && voiceRef.current) speakCue('Süre doldu, harika iş', true);
+            return;
           }
-          if (prev <= 4) playCountdownBeep(soundRef.current);
-          return prev - 1;
+          const leftToCap = cap - elapsedSec;
+          if (cap > 0 && leftToCap <= 3 && leftToCap >= 1 && eng.lastBeepSec !== leftToCap) {
+            eng.lastBeepSec = leftToCap;
+            playCountdownBeep(soundRef.current);
+            if (soundRef.current && voiceRef.current) speakCue(String(leftToCap), true);
+          }
+        }
+        setCurrentSec(elapsedSec);
+        return;
+      }
+
+      // 3) Geri sayan fazlar (Prep, AMRAP, EMOM, Sabit Interval Work, Rest)
+      const remMs = eng.phaseEndAtMs - now;
+
+      if (remMs > 0) {
+        const remSec = Math.ceil(remMs / 1000);
+        setCurrentSec(remSec);
+        if (remSec <= 3 && remSec >= 1 && eng.lastBeepSec !== remSec) {
+          eng.lastBeepSec = remSec;
+          playCountdownBeep(soundRef.current);
+          if (soundRef.current && voiceRef.current) speakCue(String(remSec), true);
+        }
+        return;
+      }
+
+      // Faz süresi doldu — arka planda kalınmış olsa bile duvar saatine göre geçiş yap
+      if (eng.phase === 'prep') {
+        const nextTotal =
+          cfg.mode === 'for_time'
+            ? cfg.durationMin * 60
+            : cfg.mode === 'amrap'
+              ? cfg.durationMin * 60
+              : cfg.mode === 'emom'
+                ? cfg.emomIntervalSec
+                : cfg.fixedWorkEnabled
+                  ? cfg.workSec
+                  : Math.max(1, cfg.restSec);
+
+        eng.phase = 'work';
+        eng.lastBeepSec = null;
+        eng.phaseTotalSec = Math.max(1, nextTotal);
+        setPhase('work');
+        setPhaseTotalSec(eng.phaseTotalSec);
+
+        if (isCountUpWorkPhase(cfg.mode, cfg.fixedWorkEnabled, 'work')) {
+          eng.phaseStartAtMs = now;
+          setCurrentSec(0);
+        } else {
+          eng.phaseEndAtMs = now + eng.phaseTotalSec * 1000;
+          setCurrentSec(eng.phaseTotalSec);
         }
 
-        // 4) EMOM / E2MOM (Her intervalde yeni tur)
-        if (mode === 'emom' && phase === 'work') {
-          if (prev <= 1) {
-            if (currentRound >= roundsTotal) {
-              setPhase('done');
-              setIsRunning(false);
-              playFinishFanfare(soundRef.current);
-              return 0;
+        playGoBeep(soundRef.current);
+        if (soundRef.current && voiceRef.current) speakCue('Başla', true);
+        return;
+      }
+
+      if (cfg.mode === 'amrap' && eng.phase === 'work') {
+        if (eng.sessionStartedAtMs !== null) {
+          eng.sessionElapsedBeforePauseMs += Math.max(0, now - eng.sessionStartedAtMs);
+          eng.sessionStartedAtMs = null;
+        }
+        eng.phase = 'done';
+        eng.quickRestEndAtMs = null;
+        setPhase('done');
+        setIsRunning(false);
+        setQuickRestSec(null);
+        setCurrentSec(0);
+        playFinishFanfare(soundRef.current);
+        if (soundRef.current && voiceRef.current) speakCue('Antrenman tamamlandı, harika iş', true);
+        return;
+      }
+
+      if (cfg.mode === 'emom' && eng.phase === 'work') {
+        const ivMs = Math.max(1, cfg.emomIntervalSec) * 1000;
+        const missedIntervals = Math.max(1, Math.floor((now - eng.phaseEndAtMs) / ivMs) + 1);
+        const nextRound = eng.currentRound + missedIntervals;
+
+        if (nextRound > cfg.roundsTotal) {
+          if (eng.sessionStartedAtMs !== null) {
+            eng.sessionElapsedBeforePauseMs += Math.max(0, now - eng.sessionStartedAtMs);
+            eng.sessionStartedAtMs = null;
+          }
+          eng.phase = 'done';
+          eng.currentRound = cfg.roundsTotal;
+          setCurrentRound(cfg.roundsTotal);
+          setPhase('done');
+          setIsRunning(false);
+          setCurrentSec(0);
+          playFinishFanfare(soundRef.current);
+          if (soundRef.current && voiceRef.current) speakCue('Antrenman tamamlandı, harika iş', true);
+          return;
+        }
+
+        eng.currentRound = nextRound;
+        eng.phaseEndAtMs = eng.phaseEndAtMs + missedIntervals * ivMs;
+        eng.phaseTotalSec = cfg.emomIntervalSec;
+        eng.lastBeepSec = null;
+        setCurrentRound(nextRound);
+        setPhaseTotalSec(cfg.emomIntervalSec);
+        setCurrentSec(Math.ceil((eng.phaseEndAtMs - now) / 1000));
+        playGoBeep(soundRef.current);
+        if (soundRef.current && voiceRef.current) speakCue(`${nextRound}. tur`, true);
+        return;
+      }
+
+      if (cfg.mode === 'interval') {
+        if (eng.phase === 'work') {
+          if (eng.currentRound >= cfg.roundsTotal) {
+            if (eng.sessionStartedAtMs !== null) {
+              eng.sessionElapsedBeforePauseMs += Math.max(0, now - eng.sessionStartedAtMs);
+              eng.sessionStartedAtMs = null;
             }
-            setCurrentRound((r) => r + 1);
+            eng.phase = 'done';
+            setPhase('done');
+            setIsRunning(false);
+            setCurrentSec(0);
+            playFinishFanfare(soundRef.current);
+            if (soundRef.current && voiceRef.current) speakCue('Antrenman tamamlandı, harika iş', true);
+            return;
+          }
+
+          // restSec === 0 ise boş 1 sn dinlenmeye girmeden sonraki tura geç
+          if (cfg.restSec <= 0) {
+            const nextRound = eng.currentRound + 1;
+            eng.currentRound = nextRound;
+            eng.phase = 'work';
+            eng.phaseTotalSec = Math.max(1, cfg.workSec);
+            eng.phaseEndAtMs = now + eng.phaseTotalSec * 1000;
+            eng.lastBeepSec = null;
+            setCurrentRound(nextRound);
+            setPhaseTotalSec(eng.phaseTotalSec);
+            setCurrentSec(eng.phaseTotalSec);
             playGoBeep(soundRef.current);
-            setPhaseTotalSec(emomIntervalSec);
-            return emomIntervalSec;
+            if (soundRef.current && voiceRef.current) speakCue(`${nextRound}. tur`, true);
+            return;
           }
-          if (prev <= 4) playCountdownBeep(soundRef.current);
-          return prev - 1;
+
+          eng.phase = 'rest';
+          eng.phaseTotalSec = cfg.restSec;
+          eng.phaseEndAtMs = now + cfg.restSec * 1000;
+          eng.lastBeepSec = null;
+          setPhase('rest');
+          setPhaseTotalSec(cfg.restSec);
+          setCurrentSec(cfg.restSec);
+          playRestBeep(soundRef.current);
+          if (soundRef.current && voiceRef.current) speakCue('Dinlen', true);
+          return;
         }
 
-        // 5) Tabata / Interval / Tur+Dinlenme
-        if (mode === 'interval') {
-          if (prev <= 1) {
-            if (phase === 'work') {
-              if (currentRound >= roundsTotal && restSec <= 0) {
-                setPhase('done');
-                setIsRunning(false);
-                playFinishFanfare(soundRef.current);
-                return 0;
-              }
-              if (currentRound >= roundsTotal) {
-                setPhase('done');
-                setIsRunning(false);
-                playFinishFanfare(soundRef.current);
-                return 0;
-              }
-              setPhase('rest');
-              setPhaseTotalSec(restSec);
-              playRestBeep(soundRef.current);
-              return restSec;
+        if (eng.phase === 'rest') {
+          if (eng.currentRound >= cfg.roundsTotal) {
+            if (eng.sessionStartedAtMs !== null) {
+              eng.sessionElapsedBeforePauseMs += Math.max(0, now - eng.sessionStartedAtMs);
+              eng.sessionStartedAtMs = null;
             }
-            if (phase === 'rest') {
-              setCurrentRound((r) => r + 1);
-              setPhase('work');
-              setPhaseTotalSec(workSec);
-              playGoBeep(soundRef.current);
-              return workSec;
-            }
+            eng.phase = 'done';
+            setPhase('done');
+            setIsRunning(false);
+            setCurrentSec(0);
+            playFinishFanfare(soundRef.current);
+            if (soundRef.current && voiceRef.current) speakCue('Antrenman tamamlandı, harika iş', true);
+            return;
           }
-          if (prev <= 4) playCountdownBeep(soundRef.current);
-          return prev - 1;
+
+          const nextRound = eng.currentRound + 1;
+          eng.currentRound = nextRound;
+          eng.phase = 'work';
+          eng.lastBeepSec = null;
+          setCurrentRound(nextRound);
+          setPhase('work');
+
+          if (cfg.fixedWorkEnabled) {
+            eng.phaseTotalSec = Math.max(1, cfg.workSec);
+            eng.phaseEndAtMs = now + eng.phaseTotalSec * 1000;
+            setPhaseTotalSec(eng.phaseTotalSec);
+            setCurrentSec(eng.phaseTotalSec);
+          } else {
+            eng.phaseStartAtMs = now;
+            eng.phaseTotalSec = Math.max(1, cfg.restSec);
+            setPhaseTotalSec(eng.phaseTotalSec);
+            setCurrentSec(0);
+          }
+
+          playGoBeep(soundRef.current);
+          if (soundRef.current && voiceRef.current) speakCue(`${nextRound}. tur başla`, true);
+          return;
+        }
+      }
+
+      if (cfg.mode === 'strength' && eng.phase === 'rest') {
+        if (eng.currentRound >= cfg.roundsTotal) {
+          if (eng.sessionStartedAtMs !== null) {
+            eng.sessionElapsedBeforePauseMs += Math.max(0, now - eng.sessionStartedAtMs);
+            eng.sessionStartedAtMs = null;
+          }
+          eng.phase = 'done';
+          setPhase('done');
+          setIsRunning(false);
+          setCurrentSec(0);
+          playFinishFanfare(soundRef.current);
+          if (soundRef.current && voiceRef.current) speakCue('Tüm setler tamamlandı, harika iş', true);
+          return;
         }
 
-        // 6) Kuvvet (Set + Dinlenme): Work fazı yukarı sayar, Rest fazı aşağı sayar
-        if (mode === 'strength') {
-          if (phase === 'work') {
-            return prev + 1;
-          }
-          if (phase === 'rest') {
-            if (prev <= 1) {
-              if (currentRound >= roundsTotal) {
-                setPhase('done');
-                setIsRunning(false);
-                playFinishFanfare(soundRef.current);
-                return 0;
-              }
-              setCurrentRound((r) => r + 1);
-              setPhase('work');
-              playGoBeep(soundRef.current);
-              return 0;
-            }
-            if (prev <= 4) playCountdownBeep(soundRef.current);
-            return prev - 1;
-          }
-        }
+        const nextRound = eng.currentRound + 1;
+        eng.currentRound = nextRound;
+        eng.phase = 'work';
+        eng.phaseStartAtMs = now;
+        eng.phaseTotalSec = Math.max(1, cfg.strengthRestSec);
+        eng.lastBeepSec = null;
+        setCurrentRound(nextRound);
+        setPhase('work');
+        setCurrentSec(0);
+        setPhaseTotalSec(eng.phaseTotalSec);
+        playGoBeep(soundRef.current);
+        if (soundRef.current && voiceRef.current) speakCue(`${nextRound}. set başla`, true);
+      }
+    };
 
-        return prev;
-      });
-    }, 1000);
-
+    const timer = window.setInterval(tick, 200);
     return () => window.clearInterval(timer);
-  }, [
-    isRunning,
-    phase,
-    mode,
-    durationMin,
-    emomIntervalSec,
-    roundsTotal,
-    currentRound,
-    workSec,
-    restSec,
-  ]);
+  }, [isRunning]);
 
-  // Kuvvet modunda seti bitirip dinlenme geri sayımını başlat
-  const completeStrengthSet = () => {
+  // Kuvvet veya Serbest Tur + Dinlenme modunda seti/turu bitirip dinlenmeyi başlat
+  const completeManualRoundOrSet = () => {
+    unlockAudio();
+    const now = Date.now();
+    const eng = engineRef.current;
+    const cfg = configRef.current;
+
     setCompletedRounds((c) => c + 1);
-    if (currentRound >= roundsTotal) {
-      setPhase('done');
-      setIsRunning(false);
-      playFinishFanfare(soundRef.current);
+    if (eng.currentRound >= cfg.roundsTotal) {
+      finishSessionNow(now, 0);
       return;
     }
+
+    const targetRestSec = cfg.mode === 'strength' ? cfg.strengthRestSec : cfg.restSec;
+    if (targetRestSec <= 0) {
+      enterWorkPhaseNow(now, cfg.mode, eng.currentRound + 1);
+      setIsRunning(true);
+      return;
+    }
+
+    eng.phase = 'rest';
+    eng.phaseTotalSec = targetRestSec;
+    eng.phaseEndAtMs = now + targetRestSec * 1000;
+    eng.lastBeepSec = null;
     setPhase('rest');
-    setCurrentSec(strengthRestSec);
-    setPhaseTotalSec(strengthRestSec);
+    setCurrentSec(targetRestSec);
+    setPhaseTotalSec(targetRestSec);
     setIsRunning(true);
     playRestBeep(soundRef.current);
+    announce('Dinlen');
   };
 
-  // Dinlenme fazına +15 sn ekle veya atla
+  // Dinlenme fazına +15 sn ekle
   const addRestSeconds = (delta: number) => {
-    setCurrentSec((s) => Math.max(1, s + delta));
-    setPhaseTotalSec((t) => Math.max(t, currentSec + delta));
+    const now = Date.now();
+    const eng = engineRef.current;
+    if (eng.phase !== 'rest') return;
+
+    if (isRunning) {
+      const nextEnd = Math.max(now + 1000, eng.phaseEndAtMs + delta * 1000);
+      eng.phaseEndAtMs = nextEnd;
+      const nextRemSec = Math.ceil((nextEnd - now) / 1000);
+      eng.phaseTotalSec = Math.max(eng.phaseTotalSec, nextRemSec);
+      eng.lastBeepSec = null;
+      setCurrentSec(nextRemSec);
+      setPhaseTotalSec(eng.phaseTotalSec);
+    } else {
+      const nextPaused = Math.max(1000, eng.pausedRemainderMs + delta * 1000);
+      eng.pausedRemainderMs = nextPaused;
+      const nextRemSec = Math.ceil(nextPaused / 1000);
+      eng.phaseTotalSec = Math.max(eng.phaseTotalSec, nextRemSec);
+      setCurrentSec(nextRemSec);
+      setPhaseTotalSec(eng.phaseTotalSec);
+    }
   };
 
   const skipRestPhase = () => {
     if (phase !== 'rest') return;
-    if (currentRound >= roundsTotal) {
-      setPhase('done');
-      setIsRunning(false);
-      playFinishFanfare(soundRef.current);
+    unlockAudio();
+    const now = Date.now();
+    const eng = engineRef.current;
+    const cfg = configRef.current;
+
+    if (eng.currentRound >= cfg.roundsTotal) {
+      finishSessionNow(now, 0);
       return;
     }
-    setCurrentRound((r) => r + 1);
-    setPhase('work');
-    playGoBeep(soundRef.current);
-    if (mode === 'interval') {
-      setCurrentSec(workSec);
-      setPhaseTotalSec(workSec);
-    } else {
-      setCurrentSec(0);
-    }
+
+    enterWorkPhaseNow(now, cfg.mode, eng.currentRound + 1);
+    setIsRunning(true);
   };
 
   const finishForTimeNow = () => {
-    setPhase('done');
-    setIsRunning(false);
-    playFinishFanfare(soundRef.current);
+    const now = Date.now();
+    const eng = engineRef.current;
+    const elapsedSec = isRunning
+      ? Math.max(0, Math.floor((now - eng.phaseStartAtMs) / 1000))
+      : currentSec;
+    finishSessionNow(now, elapsedSec);
+  };
+
+  const startQuickRest = (sec: number) => {
+    unlockAudio();
+    const now = Date.now();
+    engineRef.current.quickRestEndAtMs = now + sec * 1000;
+    engineRef.current.quickRestPausedMs = null;
+    engineRef.current.quickRestLastBeepSec = null;
+    setQuickRestSec(sec);
+    playRestBeep(soundRef.current);
+  };
+
+  const clearQuickRest = () => {
+    engineRef.current.quickRestEndAtMs = null;
+    engineRef.current.quickRestPausedMs = null;
+    engineRef.current.quickRestLastBeepSec = null;
+    setQuickRestSec(null);
   };
 
   const handleQuickLog = () => {
@@ -427,16 +850,32 @@ export const TimerView: React.FC<TimerViewProps> = ({
       for_time: 'for_time',
       amrap: 'amrap',
       emom: 'emom',
-      interval: 'tabata',
+      interval: fixedWorkEnabled ? 'tabata' : 'rounds_with_rest',
       strength: 'strength',
     };
+
+    const eng = engineRef.current;
+    const activeElapsedMs =
+      eng.sessionElapsedBeforePauseMs +
+      (eng.sessionStartedAtMs !== null ? Math.max(0, Date.now() - eng.sessionStartedAtMs) : 0);
+    const measuredDurationSec = Math.max(1, Math.round(activeElapsedMs / 1000));
+
     let scoreText = formatSeconds(currentSec);
-    if (mode === 'amrap') {
+    let loggedDurationSec = measuredDurationSec;
+
+    if (mode === 'for_time') {
+      loggedDurationSec = Math.max(1, currentSec);
+      scoreText = formatSeconds(currentSec);
+    } else if (mode === 'amrap') {
+      loggedDurationSec = durationMin * 60;
       scoreText = `${completedRounds} Tur${extraReps > 0 ? ` + ${extraReps} Tekrar` : ''} (${durationMin} dk)`;
     } else if (mode === 'strength') {
       scoreText = `${Math.max(completedRounds, currentRound)}/${roundsTotal} Set tamamlandı`;
-    } else if (mode === 'emom' || mode === 'interval') {
+    } else if (mode === 'emom') {
+      loggedDurationSec = roundsTotal * emomIntervalSec;
       scoreText = `${currentRound}/${roundsTotal} Tur tamamlandı`;
+    } else {
+      scoreText = `${Math.max(completedRounds, currentRound)}/${roundsTotal} Tur tamamlandı`;
     }
 
     onSaveQuickLog({
@@ -446,7 +885,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       level: preferences.level,
       format: preset?.format ?? formatMap[mode],
       score: scoreText,
-      durationSec: mode === 'for_time' ? currentSec : durationMin * 60,
+      durationSec: loggedDurationSec,
       rxStatus:
         preferences.level === 'expert'
           ? 'rx_plus'
@@ -464,11 +903,14 @@ export const TimerView: React.FC<TimerViewProps> = ({
     if (mode === 'for_time' && phase === 'work') {
       return Math.min(100, (currentSec / Math.max(1, durationMin * 60)) * 100);
     }
-    if (mode === 'strength' && phase === 'work') {
+    if ((mode === 'strength' || (mode === 'interval' && !fixedWorkEnabled)) && phase === 'work') {
       return (currentRound / Math.max(1, roundsTotal)) * 100;
     }
     return Math.min(100, ((phaseTotalSec - currentSec) / Math.max(1, phaseTotalSec)) * 100);
   })();
+
+  const isManualWorkMode = mode === 'strength' || (mode === 'interval' && !fixedWorkEnabled);
+  const manualRestSec = mode === 'strength' ? strengthRestSec : restSec;
 
   const phaseLabelText =
     phase === 'prep'
@@ -476,7 +918,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
       : phase === 'work'
         ? mode === 'strength'
           ? `SET ${currentRound} / ${roundsTotal} · ÇALIŞ`
-          : 'ÇALIŞ'
+          : mode === 'interval' && !fixedWorkEnabled
+            ? `TUR ${currentRound} / ${roundsTotal} · SERBEST ÇALIŞMA`
+            : 'ÇALIŞ'
         : phase === 'rest'
           ? 'DİNLEN'
           : phase === 'done'
@@ -484,17 +928,60 @@ export const TimerView: React.FC<TimerViewProps> = ({
             : 'BAŞLAMAYA HAZIR';
 
   return (
-    <section>
+    <section className={isFullscreen ? 'timer-fullscreen' : undefined}>
       <div className="page-header">
         <div>
           <h1 className="page-title">Akıllı Box Zamanlayıcısı</h1>
           <p className="page-subtitle">
-            For Time, AMRAP, EMOM, Tabata/Interval ve set arası dinlenmeli Kuvvet sayacı. Sesli
-            3-2-1 uyarılarıyla ekrana bakmadan antrenman yap.
+            For Time, AMRAP, EMOM, Tabata/Interval ve set arası dinlenmeli Kuvvet sayacı. Duvar
+            saati hassasiyeti ve sesli 3-2-1 uyarılarıyla ekrana bakmadan antrenman yap.
           </p>
         </div>
-        <div className="tag">
-          <Volume2 size={13} /> {preferences.soundEnabled ? 'Bip Sesleri Aktif' : 'Sessiz Mod'}
+        <div className="chip-row">
+          <div className="tag">
+            {preferences.soundEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
+            {preferences.soundEnabled ? 'Bip Sesleri Aktif' : 'Sessiz Mod'}
+          </div>
+          {wakeLock.active && (
+            <div className="tag tag-work" title="Antrenman süresince ekranın kapanması engelleniyor">
+              <Sun size={13} /> Ekran Açık
+            </div>
+          )}
+          <button
+            type="button"
+            className={`chip ${voiceEnabled ? 'active' : ''}`}
+            onClick={() => {
+              unlockAudio();
+              const next = !voiceEnabled;
+              setVoiceEnabled(next);
+              if (next && preferences.soundEnabled) {
+                speakCue('Sesli anons aktif', true);
+              }
+            }}
+            aria-pressed={voiceEnabled}
+            title="Türkçe sesli koç anonslarını aç veya kapat"
+          >
+            {voiceEnabled ? (
+              <Mic size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+            ) : (
+              <MicOff size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+            )}
+            Sesli Anons {voiceEnabled ? 'Açık' : 'Kapalı'}
+          </button>
+          <button
+            type="button"
+            className={`chip ${isFullscreen ? 'active' : ''}`}
+            onClick={() => setIsFullscreen((v) => !v)}
+            aria-pressed={isFullscreen}
+            title="Tam ekran salon duvar saati modu"
+          >
+            {isFullscreen ? (
+              <Minimize2 size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+            ) : (
+              <Maximize2 size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+            )}
+            {isFullscreen ? 'Tam Ekrandan Çık' : 'Tam Ekran Box Modu'}
+          </button>
         </div>
       </div>
 
@@ -526,9 +1013,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
             {title}
           </div>
 
-          <div className={`timer-phase-label ${phase}`}>{phaseLabelText}</div>
+          <div className={`timer-phase-label ${phase}`} aria-live="polite" role="status">
+            {phaseLabelText}
+          </div>
 
-          <div className={`timer-digits ${phase}`} id="timer-display">
+          <div className={`timer-digits ${phase}`} id="timer-display" aria-live="off">
             {formatSeconds(currentSec)}
           </div>
 
@@ -552,7 +1041,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                onClick={() => setQuickRestSec(null)}
+                onClick={clearQuickRest}
               >
                 Bitir
               </button>
@@ -573,7 +1062,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 id="btn-timer-start"
                 type="button"
                 className="btn btn-primary btn-lg"
-                onClick={startTimer}
+                onClick={startOrResumeTimer}
               >
                 <Play size={18} /> {phase === 'idle' || phase === 'done' ? 'Başlat' : 'Devam Et'}
               </button>
@@ -582,19 +1071,25 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 id="btn-timer-pause"
                 type="button"
                 className="btn btn-secondary btn-lg"
-                onClick={() => setIsRunning(false)}
+                onClick={pauseTimer}
               >
                 <Pause size={18} /> Duraklat
               </button>
             )}
 
-            {mode === 'strength' && phase === 'work' && isRunning && (
+            {isManualWorkMode && phase === 'work' && isRunning && (
               <button
                 type="button"
                 className="btn btn-rest btn-lg"
-                onClick={completeStrengthSet}
+                onClick={completeManualRoundOrSet}
               >
-                <Coffee size={18} /> Seti Bitir → {formatRestReadable(strengthRestSec)} Dinlen
+                <Coffee size={18} />{' '}
+                {mode === 'strength' ? 'Seti Bitir' : 'Turu Bitirdim'}
+                {currentRound < roundsTotal && manualRestSec > 0
+                  ? ` → ${formatRestReadable(manualRestSec)} Dinlen`
+                  : currentRound >= roundsTotal
+                    ? ' → Tamamla'
+                    : ' → Sonraki Tur'}
               </button>
             )}
 
@@ -701,10 +1196,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
                         key={sec}
                         type="button"
                         className="btn btn-secondary btn-sm"
-                        onClick={() => {
-                          setQuickRestSec(sec);
-                          playRestBeep(soundRef.current);
-                        }}
+                        onClick={() => startQuickRest(sec)}
                       >
                         {sec} sn
                       </button>
@@ -728,8 +1220,44 @@ export const TimerView: React.FC<TimerViewProps> = ({
           )}
         </div>
 
-        {/* Sağ: Ayar Paneli ve Yüklü WOD Hareket Özeti */}
+        {/* Sağ: Yüklü WOD Hareket Özeti (Üstte) + Ayar Paneli */}
         <aside className="stack">
+          {preset?.movementSummary && preset.movementSummary.length > 0 && (
+            <div className="surface" style={{ padding: 18 }}>
+              <div className="row-between" style={{ marginBottom: 10 }}>
+                <span
+                  className="field-label"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Flame size={14} style={{ color: 'var(--accent)' }} /> Yüklü WOD Hareketleri
+                </span>
+                <span className="tag tag-accent">{FORMAT_LABELS[preset.format].short}</span>
+              </div>
+              <div className="stack-sm">
+                {preset.movementSummary.map((item, i) => (
+                  <div
+                    key={`${item.name}-${i}`}
+                    className="surface-elevated"
+                    style={{ padding: '9px 11px' }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{item.name}</div>
+                    <div className="exercise-specs" style={{ marginTop: 4 }}>
+                      <span className="spec-pill">{item.reps}</span>
+                      {item.weightText && (
+                        <span className="spec-pill weight">{item.weightText}</span>
+                      )}
+                      {item.restSec !== undefined && item.restSec > 0 && (
+                        <span className="spec-pill rest">
+                          {formatRestReadable(item.restSec)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="surface" style={{ padding: 18 }}>
             <h2 style={{ fontSize: '1.2rem', textTransform: 'uppercase', marginBottom: 14 }}>
               Sayaç Ayarları
@@ -764,9 +1292,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
                     onChange={(e) => {
                       const val = Math.max(1, Number(e.target.value) || 1);
                       setDurationMin(val);
-                      if (phase === 'idle' && mode === 'amrap') {
-                        setCurrentSec(val * 60);
+                      if (phase === 'idle') {
                         setPhaseTotalSec(val * 60);
+                        if (mode === 'amrap') {
+                          setCurrentSec(val * 60);
+                        }
                       }
                     }}
                   />
@@ -822,10 +1352,14 @@ export const TimerView: React.FC<TimerViewProps> = ({
                       type="button"
                       className="btn btn-secondary btn-sm"
                       onClick={() => {
+                        setFixedWorkEnabled(true);
                         setWorkSec(20);
                         setRestSec(10);
                         setRoundsTotal(8);
-                        if (phase === 'idle') setCurrentSec(20);
+                        if (phase === 'idle') {
+                          setCurrentSec(20);
+                          setPhaseTotalSec(20);
+                        }
                       }}
                     >
                       Klasik Tabata (20/10 × 8)
@@ -834,34 +1368,71 @@ export const TimerView: React.FC<TimerViewProps> = ({
                       type="button"
                       className="btn btn-secondary btn-sm"
                       onClick={() => {
+                        setFixedWorkEnabled(true);
                         setWorkSec(40);
                         setRestSec(20);
                         setRoundsTotal(10);
-                        if (phase === 'idle') setCurrentSec(40);
+                        if (phase === 'idle') {
+                          setCurrentSec(40);
+                          setPhaseTotalSec(40);
+                        }
                       }}
                     >
                       40/20 × 10
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${!fixedWorkEnabled ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => {
+                        setFixedWorkEnabled(false);
+                        if (phase === 'idle') {
+                          setCurrentSec(0);
+                          setPhaseTotalSec(Math.max(1, restSec));
+                        }
+                      }}
+                    >
+                      Serbest Tur + Dinlenme
                     </button>
                   </div>
 
                   <div className="grid-2">
                     <div className="field-group">
                       <label className="field-label" htmlFor="iv-work">
-                        Çalışma (sn)
+                        {fixedWorkEnabled ? 'Çalışma (sn)' : 'Çalışma Modu'}
                       </label>
-                      <input
-                        id="iv-work"
-                        type="number"
-                        min={5}
-                        max={600}
-                        className="input font-mono"
-                        value={workSec}
-                        onChange={(e) => {
-                          const v = Math.max(5, Number(e.target.value) || 5);
-                          setWorkSec(v);
-                          if (phase === 'idle') setCurrentSec(v);
-                        }}
-                      />
+                      {fixedWorkEnabled ? (
+                        <input
+                          id="iv-work"
+                          type="number"
+                          min={5}
+                          max={600}
+                          className="input font-mono"
+                          value={workSec}
+                          onChange={(e) => {
+                            const v = Math.max(5, Number(e.target.value) || 5);
+                            setWorkSec(v);
+                            if (phase === 'idle') {
+                              setCurrentSec(v);
+                              setPhaseTotalSec(v);
+                            }
+                          }}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ height: 42, justifyContent: 'center' }}
+                          onClick={() => {
+                            setFixedWorkEnabled(true);
+                            if (phase === 'idle') {
+                              setCurrentSec(workSec);
+                              setPhaseTotalSec(workSec);
+                            }
+                          }}
+                        >
+                          Serbest (Sabit Süreye Geç)
+                        </button>
+                      )}
                     </div>
                     <div className="field-group">
                       <label className="field-label" htmlFor="iv-rest">
@@ -870,11 +1441,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
                       <input
                         id="iv-rest"
                         type="number"
-                        min={5}
+                        min={0}
                         max={600}
                         className="input font-mono"
                         value={restSec}
-                        onChange={(e) => setRestSec(Math.max(5, Number(e.target.value) || 5))}
+                        onChange={(e) => setRestSec(Math.max(0, Number(e.target.value) || 0))}
                       />
                     </div>
                   </div>
@@ -924,15 +1495,19 @@ export const TimerView: React.FC<TimerViewProps> = ({
                       step={15}
                       className="input font-mono"
                       value={strengthRestSec}
-                      onChange={(e) =>
-                        setStrengthRestSec(Math.max(15, Number(e.target.value) || 60))
-                      }
+                      onChange={(e) => {
+                        const v = Math.max(15, Number(e.target.value) || 60);
+                        setStrengthRestSec(v);
+                        if (phase === 'idle') {
+                          setPhaseTotalSec(v);
+                        }
+                      }}
                     />
                   </div>
                 </div>
               )}
 
-              {mode !== 'strength' && (
+              {!isManualWorkMode && (
                 <label className="row text-sm" style={{ cursor: 'pointer' }}>
                   <input
                     type="checkbox"
@@ -944,39 +1519,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
               )}
             </div>
           </div>
-
-          {preset?.movementSummary && preset.movementSummary.length > 0 && (
-            <div className="surface" style={{ padding: 18 }}>
-              <div className="row-between" style={{ marginBottom: 10 }}>
-                <span className="field-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <Flame size={14} style={{ color: 'var(--accent)' }} /> Yüklü WOD Hareketleri
-                </span>
-                <span className="tag tag-accent">{FORMAT_LABELS[preset.format].short}</span>
-              </div>
-              <div className="stack-sm">
-                {preset.movementSummary.map((item, i) => (
-                  <div
-                    key={`${item.name}-${i}`}
-                    className="surface-elevated"
-                    style={{ padding: '9px 11px' }}
-                  >
-                    <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{item.name}</div>
-                    <div className="exercise-specs" style={{ marginTop: 4 }}>
-                      <span className="spec-pill">{item.reps}</span>
-                      {item.weightText && (
-                        <span className="spec-pill weight">{item.weightText}</span>
-                      )}
-                      {item.restSec !== undefined && item.restSec > 0 && (
-                        <span className="spec-pill rest">
-                          {formatRestReadable(item.restSec)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </aside>
       </div>
     </section>

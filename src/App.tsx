@@ -1,8 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { MOVEMENTS } from './data/movements';
 import { WORKOUTS } from './data/workouts';
-import { TRAINING_PROGRAMS } from './data/programs';
-import { MOBILITY_ROUTINES } from './data/mobility';
 import { storageRepository } from './storage/repository';
 import type {
   CoachVideoOverride,
@@ -23,14 +21,82 @@ import {
 } from './components/Navigation';
 import type { NavTab } from './components/Navigation';
 import { WorkoutsView } from './components/WorkoutsView';
-import { ProgramsView } from './components/ProgramsView';
-import { MovementDetailModal, MovementsView } from './components/MovementsView';
-import { MobilityView } from './components/MobilityView';
-import { TimerView } from './components/TimerView';
-import { BuilderView } from './components/BuilderView';
-import { CoachStudioView } from './components/CoachStudioView';
-import { ToolsView } from './components/ToolsView';
-import { LogbookView } from './components/LogbookView';
+
+const BUILTIN_PROGRAMS_COUNT = 2;
+const BUILTIN_MOBILITY_COUNT = 6;
+
+const LazyProgramsView = lazy(async () => {
+  const [{ ProgramsView }, { TRAINING_PROGRAMS }] = await Promise.all([
+    import('./components/ProgramsView'),
+    import('./data/programs'),
+  ]);
+  return {
+    default: (
+      props: Omit<React.ComponentProps<typeof ProgramsView>, 'programs'>
+    ) => <ProgramsView {...props} programs={TRAINING_PROGRAMS} />,
+  };
+});
+
+const LazyMovementsView = lazy(() =>
+  import('./components/MovementsView').then((m) => ({ default: m.MovementsView }))
+);
+
+const LazyMovementDetailModal = lazy(() =>
+  import('./components/MovementsView').then((m) => ({
+    default: m.MovementDetailModal,
+  }))
+);
+
+const LazyMobilityView = lazy(async () => {
+  const [{ MobilityView }, { MOBILITY_ROUTINES }] = await Promise.all([
+    import('./components/MobilityView'),
+    import('./data/mobility'),
+  ]);
+  return {
+    default: (
+      props: Omit<React.ComponentProps<typeof MobilityView>, 'routines'>
+    ) => <MobilityView {...props} routines={MOBILITY_ROUTINES} />,
+  };
+});
+
+const LazyTimerView = lazy(() =>
+  import('./components/TimerView').then((m) => ({ default: m.TimerView }))
+);
+
+const LazyBuilderView = lazy(() =>
+  import('./components/BuilderView').then((m) => ({ default: m.BuilderView }))
+);
+
+const LazyCoachStudioView = lazy(() =>
+  import('./components/CoachStudioView').then((m) => ({
+    default: m.CoachStudioView,
+  }))
+);
+
+const LazyToolsView = lazy(() =>
+  import('./components/ToolsView').then((m) => ({ default: m.ToolsView }))
+);
+
+const LazyLogbookView = lazy(() =>
+  import('./components/LogbookView').then((m) => ({ default: m.LogbookView }))
+);
+
+function ViewLoadingFallback() {
+  return (
+    <div
+      className="surface"
+      role="status"
+      aria-live="polite"
+      style={{
+        padding: '32px 20px',
+        textAlign: 'center',
+        color: 'var(--text-secondary)',
+      }}
+    >
+      Modül yükleniyor…
+    </div>
+  );
+}
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('workouts');
@@ -59,7 +125,10 @@ export function App() {
   );
 
   const [timerPreset, setTimerPreset] = useState<TimerPresetPayload | null>(null);
+  const [timerPresetKey, setTimerPresetKey] = useState<number>(0);
   const [inspectedMovement, setInspectedMovement] = useState<Movement | null>(null);
+  const [swUpdateReg, setSwUpdateReg] = useState<ServiceWorkerRegistration | null>(null);
+  const [storageError, setStorageError] = useState<string | null>(null);
 
   // Yerleşik 40 hareket + Hoca Stüdyosu / CSV-JSON ile eklenen özel hareketler
   const allMovements = useMemo<Movement[]>(() => {
@@ -86,6 +155,43 @@ export function App() {
       metaTheme.setAttribute('content', preferences.theme === 'dark' ? '#0E1012' : '#F4F2EC');
     }
   }, [preferences.theme]);
+
+  // Service Worker yeni sürüm ve depolama kota olaylarını dinle
+  useEffect(() => {
+    const handleSwUpdate = (event: Event) => {
+      const customEvent = event as CustomEvent<{ registration?: ServiceWorkerRegistration }>;
+      if (customEvent.detail?.registration) {
+        setSwUpdateReg(customEvent.detail.registration);
+      }
+    };
+    const handleStorageError = (event: Event) => {
+      const customEvent = event as CustomEvent<{ message?: string }>;
+      setStorageError(
+        customEvent.detail?.message ??
+          'Depolama alanı yazılamadı. Lütfen yedek alıp eski kayıtları kontrol edin.'
+      );
+    };
+
+    window.addEventListener('hybridcamp-sw-update', handleSwUpdate);
+    window.addEventListener('hybridcamp-storage-error', handleStorageError);
+    return () => {
+      window.removeEventListener('hybridcamp-sw-update', handleSwUpdate);
+      window.removeEventListener('hybridcamp-storage-error', handleStorageError);
+    };
+  }, []);
+
+  const handleChangeTab = (nextTab: NavTab) => {
+    setActiveTab(nextTab);
+    window.scrollTo({ top: 0 });
+  };
+
+  const handleApplySwUpdate = () => {
+    if (swUpdateReg?.waiting) {
+      swUpdateReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+    } else {
+      window.location.reload();
+    }
+  };
 
   const handleUpdatePreferences = (patch: Partial<UserPreferences>) => {
     setPreferences((prev) => {
@@ -203,7 +309,7 @@ export function App() {
 
   const handleToggleDayComplete = (dayId: string) => {
     setProgramProgress((prev) => {
-      const nextDays = { ...prev.completedDayIds };
+      const nextDays = { ...(prev.completedDayIds ?? {}) };
       if (nextDays[dayId]) {
         delete nextDays[dayId];
       } else {
@@ -217,7 +323,7 @@ export function App() {
 
   const handleResetProgramProgress = (_programId: string, dayIds: string[]) => {
     setProgramProgress((prev) => {
-      const nextDays = { ...prev.completedDayIds };
+      const nextDays = { ...(prev.completedDayIds ?? {}) };
       for (const id of dayIds) delete nextDays[id];
       const next = { completedDayIds: nextDays };
       storageRepository.saveProgramProgress(next);
@@ -244,6 +350,7 @@ export function App() {
 
   const handleLaunchTimer = (payload: TimerPresetPayload) => {
     setTimerPreset({ ...payload });
+    setTimerPresetKey((k) => k + 1);
     setActiveTab('timer');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -263,14 +370,14 @@ export function App() {
     <div className="app-shell">
       <Sidebar
         activeTab={activeTab}
-        onChangeTab={setActiveTab}
+        onChangeTab={handleChangeTab}
         preferences={preferences}
         onUpdatePreferences={handleUpdatePreferences}
         counts={{
           workouts: WORKOUTS.length + customWods.length,
-          programs: TRAINING_PROGRAMS.length,
+          programs: BUILTIN_PROGRAMS_COUNT,
           movements: allMovements.length,
-          mobility: MOBILITY_ROUTINES.length,
+          mobility: BUILTIN_MOBILITY_COUNT,
           videosLinked: videosLinkedCount,
           logs: logs.length,
         }}
@@ -283,9 +390,49 @@ export function App() {
         />
 
         <TopContextBar
+          activeTab={activeTab}
           preferences={preferences}
           onUpdatePreferences={handleUpdatePreferences}
         />
+
+        {storageError && (
+          <div
+            className="sw-update-banner"
+            role="alert"
+            style={swUpdateReg ? { transform: 'translateX(-50%) translateY(-68px)' } : undefined}
+          >
+            <span>{storageError}</span>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => setStorageError(null)}
+            >
+              Kapat
+            </button>
+          </div>
+        )}
+
+        {swUpdateReg && (
+          <div className="sw-update-banner" role="status" aria-live="polite">
+            <span>Yeni HYBRID CAMP sürümü hazır.</span>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={handleApplySwUpdate}
+              >
+                Yenile
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setSwUpdateReg(null)}
+              >
+                Sonra
+              </button>
+            </div>
+          </div>
+        )}
 
         <main className="page-content">
           {activeTab === 'workouts' && (
@@ -297,120 +444,124 @@ export function App() {
               onLaunchTimer={handleLaunchTimer}
               onInspectMovement={(m) => setInspectedMovement(m)}
               onSaveLog={handleSaveLog}
-              onGoToBuilder={() => setActiveTab('builder')}
+              onGoToBuilder={() => handleChangeTab('builder')}
             />
           )}
 
-          {activeTab === 'programs' && (
-            <ProgramsView
-              programs={TRAINING_PROGRAMS}
-              movementMap={movementMap}
-              preferences={preferences}
-              personalRecords={personalRecords}
-              progress={programProgress}
-              onToggleDayComplete={handleToggleDayComplete}
-              onResetProgramProgress={handleResetProgramProgress}
-              onLaunchTimer={handleLaunchTimer}
-              onInspectMovement={(m) => setInspectedMovement(m)}
-            />
-          )}
+          <Suspense fallback={<ViewLoadingFallback />}>
+            {activeTab === 'programs' && (
+              <LazyProgramsView
+                movementMap={movementMap}
+                preferences={preferences}
+                personalRecords={personalRecords}
+                progress={programProgress}
+                onToggleDayComplete={handleToggleDayComplete}
+                onResetProgramProgress={handleResetProgramProgress}
+                onLaunchTimer={handleLaunchTimer}
+                onInspectMovement={(m) => setInspectedMovement(m)}
+              />
+            )}
 
-          {activeTab === 'movements' && (
-            <MovementsView
-              allMovements={allMovements}
-              movementMap={movementMap}
-              preferences={preferences}
-              coachVideos={coachVideos}
-              onSaveCoachVideo={handleSaveCoachVideo}
-              selectedMovement={inspectedMovement}
-              onSelectMovement={setInspectedMovement}
-            />
-          )}
+            {activeTab === 'movements' && (
+              <LazyMovementsView
+                allMovements={allMovements}
+                movementMap={movementMap}
+                preferences={preferences}
+                coachVideos={coachVideos}
+                onSaveCoachVideo={handleSaveCoachVideo}
+                selectedMovement={inspectedMovement}
+                onSelectMovement={setInspectedMovement}
+              />
+            )}
 
-          {activeTab === 'mobility' && (
-            <MobilityView
-              routines={MOBILITY_ROUTINES}
-              movementMap={movementMap}
-              progress={mobilityProgress}
-              soundEnabled={preferences.soundEnabled}
-              onCompleteRoutine={handleCompleteMobilityRoutine}
-              onInspectMovement={(m) => setInspectedMovement(m)}
-            />
-          )}
+            {activeTab === 'mobility' && (
+              <LazyMobilityView
+                movementMap={movementMap}
+                progress={mobilityProgress}
+                soundEnabled={preferences.soundEnabled}
+                onCompleteRoutine={handleCompleteMobilityRoutine}
+                onInspectMovement={(m) => setInspectedMovement(m)}
+              />
+            )}
 
-          {activeTab === 'timer' && (
-            <TimerView
-              preset={timerPreset}
-              preferences={preferences}
-              onSaveQuickLog={handleSaveLog}
-            />
-          )}
+            {activeTab === 'timer' && (
+              <LazyTimerView
+                key={timerPresetKey}
+                preset={timerPreset}
+                preferences={preferences}
+                onSaveQuickLog={handleSaveLog}
+              />
+            )}
 
-          {activeTab === 'builder' && (
-            <BuilderView
-              allMovements={allMovements}
-              movementMap={movementMap}
-              preferences={preferences}
-              customWods={customWods}
-              onSaveCustomWod={handleSaveCustomWod}
-              onDeleteCustomWod={handleDeleteCustomWod}
-              onLaunchTimer={handleLaunchTimer}
-            />
-          )}
+            {activeTab === 'builder' && (
+              <LazyBuilderView
+                allMovements={allMovements}
+                movementMap={movementMap}
+                preferences={preferences}
+                customWods={customWods}
+                onSaveCustomWod={handleSaveCustomWod}
+                onDeleteCustomWod={handleDeleteCustomWod}
+                onLaunchTimer={handleLaunchTimer}
+              />
+            )}
 
-          {activeTab === 'studio' && (
-            <CoachStudioView
-              allMovements={allMovements}
-              customMovements={customMovements}
-              coachVideos={coachVideos}
-              mediaBaseUrl={preferences.mediaBaseUrl ?? ''}
-              onSaveMediaBaseUrl={(baseUrl) =>
-                handleUpdatePreferences({ mediaBaseUrl: baseUrl || undefined })
-              }
-              onSaveCoachVideo={handleSaveCoachVideo}
-              onBulkImport={handleBulkImport}
-              onAddCustomMovement={handleAddCustomMovement}
-              onDeleteCustomMovement={handleDeleteCustomMovement}
-              onInspectMovement={(m) => setInspectedMovement(m)}
-            />
-          )}
+            {activeTab === 'studio' && (
+              <LazyCoachStudioView
+                allMovements={allMovements}
+                customMovements={customMovements}
+                coachVideos={coachVideos}
+                mediaBaseUrl={preferences.mediaBaseUrl ?? ''}
+                onSaveMediaBaseUrl={(baseUrl) =>
+                  handleUpdatePreferences({ mediaBaseUrl: baseUrl || undefined })
+                }
+                onSaveCoachVideo={handleSaveCoachVideo}
+                onBulkImport={handleBulkImport}
+                onAddCustomMovement={handleAddCustomMovement}
+                onDeleteCustomMovement={handleDeleteCustomMovement}
+                onInspectMovement={(m) => setInspectedMovement(m)}
+              />
+            )}
 
-          {activeTab === 'tools' && (
-            <ToolsView
-              allMovements={allMovements}
-              preferences={preferences}
-              onSavePersonalRecord={handleSavePersonalRecord}
-            />
-          )}
+            {activeTab === 'tools' && (
+              <LazyToolsView
+                allMovements={allMovements}
+                preferences={preferences}
+                onSavePersonalRecord={handleSavePersonalRecord}
+              />
+            )}
 
-          {activeTab === 'logbook' && (
-            <LogbookView
-              allMovements={allMovements}
-              preferences={preferences}
-              logs={logs}
-              personalRecords={personalRecords}
-              onSavePersonalRecord={handleSavePersonalRecord}
-              onDeleteLog={handleDeleteLog}
-              onAddManualLog={handleSaveLog}
-              onImportComplete={handleReloadFromStorage}
-            />
-          )}
+            {activeTab === 'logbook' && (
+              <LazyLogbookView
+                allMovements={allMovements}
+                preferences={preferences}
+                logs={logs}
+                personalRecords={personalRecords}
+                onSavePersonalRecord={handleSavePersonalRecord}
+                onDeleteLog={handleDeleteLog}
+                onAddManualLog={handleSaveLog}
+                onImportComplete={handleReloadFromStorage}
+              />
+            )}
+          </Suspense>
         </main>
       </div>
 
-      <MobileBottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
+      <MobileBottomNav activeTab={activeTab} onChangeTab={handleChangeTab} />
 
       {/* Herhangi bir sekmeden hareket detayına tıklandığında açılır */}
       {activeTab !== 'movements' && inspectedMovement && (
-        <MovementDetailModal
-          movement={inspectedMovement}
-          movementMap={movementMap}
-          preferences={preferences}
-          coachVideos={coachVideos}
-          onSaveCoachVideo={handleSaveCoachVideo}
-          onSelectMovement={(m) => setInspectedMovement(m)}
-          onClose={() => setInspectedMovement(null)}
-        />
+        <Suspense fallback={null}>
+          <LazyMovementDetailModal
+            key={inspectedMovement.id}
+            movement={inspectedMovement}
+            movementMap={movementMap}
+            preferences={preferences}
+            coachVideos={coachVideos}
+            onSaveCoachVideo={handleSaveCoachVideo}
+            onSelectMovement={(m) => setInspectedMovement(m)}
+            onClose={() => setInspectedMovement(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

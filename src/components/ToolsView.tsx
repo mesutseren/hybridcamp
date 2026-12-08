@@ -4,6 +4,7 @@ import { GLOSSARY_TERMS } from '../data/glossary';
 import { MOVEMENTS } from '../data/movements';
 import type { GlossaryTerm, Movement, UserPreferences } from '../types/training';
 import {
+  MAX_PLATE_TARGET_KG,
   calculateOlympicPlates,
   estimateOneRepMax,
   formatWeightValue,
@@ -19,6 +20,13 @@ interface ToolsViewProps {
 }
 
 type ToolSubTab = '1rm' | 'plates' | 'glossary';
+
+const GLOSSARY_CATEGORY_LABELS: Record<GlossaryTerm['category'], string> = {
+  format: 'Format',
+  scoring: 'Skorlama',
+  technique: 'Teknik',
+  equipment: 'Salon & Ekipman',
+};
 
 export const ToolsView: React.FC<ToolsViewProps> = ({
   allMovements = MOVEMENTS,
@@ -58,15 +66,15 @@ export const ToolsView: React.FC<ToolsViewProps> = ({
   );
 
   const filteredGlossary = useMemo(() => {
-    const q = glossaryQuery.trim().toLowerCase();
+    const q = glossaryQuery.trim().toLocaleLowerCase('tr-TR');
     return GLOSSARY_TERMS.filter((t) => {
       if (glossaryCat !== 'all' && t.category !== glossaryCat) return false;
       if (!q) return true;
       return (
-        t.term.toLowerCase().includes(q) ||
-        t.turkishTitle.toLowerCase().includes(q) ||
-        t.shortDefinition.toLowerCase().includes(q) ||
-        t.detailedExplanation.toLowerCase().includes(q)
+        t.term.toLocaleLowerCase('tr-TR').includes(q) ||
+        t.turkishTitle.toLocaleLowerCase('tr-TR').includes(q) ||
+        t.shortDefinition.toLocaleLowerCase('tr-TR').includes(q) ||
+        t.detailedExplanation.toLocaleLowerCase('tr-TR').includes(q)
       );
     });
   }, [glossaryQuery, glossaryCat]);
@@ -276,18 +284,23 @@ export const ToolsView: React.FC<ToolsViewProps> = ({
 
             <div className="field-group">
               <label className="field-label" htmlFor="plate-total-kg">
-                Hedef Toplam Ağırlık (kg) — Hızlı Seçim
+                Hedef Toplam Ağırlık (kg · maks {MAX_PLATE_TARGET_KG} kg)
+                {preferences.unit === 'lb' ? ` · ≈ ${kgToLb(targetBarTotalKg)} lb` : ''} — Hızlı Seçim
               </label>
               <div className="row">
                 <input
                   id="plate-total-kg"
                   type="number"
-                  min={15}
-                  max={280}
+                  min={0}
+                  max={MAX_PLATE_TARGET_KG}
                   step={2.5}
                   className="input font-mono"
                   value={targetBarTotalKg}
-                  onChange={(e) => setTargetBarTotalKg(Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(e) =>
+                    setTargetBarTotalKg(
+                      Math.min(MAX_PLATE_TARGET_KG, Math.max(0, Number(e.target.value) || 0))
+                    )
+                  }
                 />
                 {[42.5, 60, 80, 100, 120].map((presetKg) => (
                   <button
@@ -296,7 +309,7 @@ export const ToolsView: React.FC<ToolsViewProps> = ({
                     className="btn btn-secondary btn-sm font-mono"
                     onClick={() => setTargetBarTotalKg(presetKg)}
                   >
-                    {presetKg}
+                    {preferences.unit === 'lb' ? `${kgToLb(presetKg)} lb` : presetKg}
                   </button>
                 ))}
               </div>
@@ -353,21 +366,27 @@ export const ToolsView: React.FC<ToolsViewProps> = ({
             <div className="surface-elevated stat-tile">
               <div className="stat-label">Her Bir Yana Takılacak</div>
               <div className="stat-value font-mono" style={{ color: 'var(--accent)' }}>
-                {plateResult.perSideWeightKg} kg
+                {formatWeightValue(plateResult.perSideWeightKg, preferences.unit)}
               </div>
               <div className="text-xs muted">
                 {plateResult.platesPerSide.length > 0
-                  ? plateResult.platesPerSide.map((p) => `${p.weightKg}kg`).join(' + ')
+                  ? `${plateResult.platesPerSide.map((p) => `${p.weightKg}kg`).join(' + ')}${
+                      preferences.unit === 'lb' ? ` (${plateResult.perSideWeightKg} kg)` : ''
+                    }`
                   : 'Sadece Boş Bar'}
               </div>
             </div>
             <div className="surface-elevated stat-tile">
               <div className="stat-label">Bar Ağırlığı</div>
-              <div className="stat-value font-mono">{barWeightKg} kg</div>
+              <div className="stat-value font-mono">
+                {formatWeightValue(barWeightKg, preferences.unit)}
+              </div>
               <div className="text-xs muted">
                 {plateResult.remainderKg > 0
-                  ? `Not: ${plateResult.remainderKg} kg en küçük plakanın altında kaldı.`
-                  : 'Tam plaka eşleşmesi'}
+                  ? `Not: ${formatWeightValue(plateResult.remainderKg, preferences.unit)} en küçük plakanın altında kaldı.`
+                  : preferences.unit === 'lb'
+                    ? `${barWeightKg} kg olimpik bar · Tam plaka eşleşmesi`
+                    : 'Tam plaka eşleşmesi'}
               </div>
             </div>
           </div>
@@ -416,7 +435,7 @@ export const ToolsView: React.FC<ToolsViewProps> = ({
                   <h3 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent)' }}>
                     {item.term}
                   </h3>
-                  <span className="tag">{item.category.toUpperCase()}</span>
+                  <span className="tag">{GLOSSARY_CATEGORY_LABELS[item.category]}</span>
                 </div>
                 <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: 6 }}>
                   {item.turkishTitle}

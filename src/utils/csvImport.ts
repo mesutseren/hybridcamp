@@ -7,7 +7,14 @@ import type {
   MovementFault,
   MovementLevelGuide,
   MovementStep,
+  MovementSubstitution,
 } from '../types/training';
+import { isSafeVideoUrl } from '../config/media';
+
+export { isSafeVideoUrl };
+
+const MAX_IMPORT_CHARS = 2 * 1024 * 1024;
+const MAX_IMPORT_ROWS = 500;
 
 export const CSV_HEADERS = [
   'id',
@@ -62,24 +69,42 @@ export interface AnimationArchetypeOption {
 export const ANIMATION_ARCHETYPE_OPTIONS: AnimationArchetypeOption[] = [
   { key: 'squat_barbell', label: 'Barbell Arka Çömelme (Back Squat)', phases: ['Kurulum', 'Derin İniş', 'Dikey Yükseliş'] },
   { key: 'squat_front', label: 'Barbell Ön Çömelme (Front Squat)', phases: ['Front Rack', 'Dik İniş', 'Üst Kilit'] },
+  { key: 'overhead_squat', label: 'Baş Üstü Çömelme (Overhead Squat)', phases: ['Aktif Baş Üstü', 'Paralel Altı İniş', 'Dikey Kilit'] },
+  { key: 'goblet_squat', label: 'Önde Ağırlıklı Çömelme (Goblet Squat)', phases: ['Göğüste Tutuş', 'Derin Dik Squat', 'Tam Kilit'] },
   { key: 'deadlift', label: 'Yerden Çekiş / Menteşe (Deadlift)', phases: ['Kurulum & Gerginlik', 'Diz Geçişi', 'Kalça Kilidi'] },
+  { key: 'rdl', label: 'Romen Deadlift (RDL)', phases: ['Üst Kurulum', 'Kalça Menteşesi', 'Kalça Kilidi'] },
+  { key: 'sdhp', label: 'Sumo Deadlift Yüksek Çekiş (SDHP)', phases: ['Sumo Kurulum', 'Kalça Patlaması', 'Yüksek Çekiş'] },
   { key: 'thruster', label: 'Çömelme + Baş Üstü İtiş (Thruster)', phases: ['Ön Çömelme', 'Kalça Patlaması', 'Baş Üstü Kilit'] },
-  { key: 'clean_jerk', label: 'Olimpik Silkeleme (Clean & Jerk)', phases: ['Yerden Çekiş', 'Omuzda Yakalama', 'Baş Üstü İtiş'] },
+  { key: 'db_thruster', label: 'Dumbbell Thruster (Çift DB)', phases: ['DB Ön Squat', 'Kalça Patlaması', 'Baş Üstü Kilit'] },
+  { key: 'clean_jerk', label: 'Olimpik Silkme (Clean & Jerk)', phases: ['Yerden Çekiş', 'Omuzda Yakalama', 'Baş Üstü İtiş'] },
+  { key: 'hang_clean', label: 'Diz Üstü Omuzlama (Hang Clean)', phases: ['Diz Üstü Hang', 'Kalça Patlaması', 'Omuz Yakalama'] },
+  { key: 'push_jerk', label: 'Altına Girişli İtiş (Push Jerk)', phases: ['Dikey Dip', 'Altına Giriş (Catch)', 'Tam Ayağa Kalkış'] },
   { key: 'snatch', label: 'Olimpik Koparma (Snatch)', phases: ['Başlangıç Çekişi', 'Patlayıcı Açılış', 'Baş Üstü Yakalama'] },
   { key: 'push_press', label: 'Baş Üstü İtiş (Push Press)', phases: ['Front Rack', 'Kısa Dip', 'Dikey İtiş'] },
   { key: 'kb_swing', label: 'Kettlebell Savurma (KB Swing)', phases: ['Kalça Menteşesi', 'Kalça İtişi', 'Üst Tepe Noktası'] },
+  { key: 'tgu', label: 'Türk Kalkışı (Turkish Get-Up)', phases: ['Yerde Kilit', 'Yarım Diz Üstü', 'Tam Dik Kalkış'] },
+  { key: 'farmers_carry', label: "Ağır Yürüyüş (Farmer's Carry)", phases: ['Sağ Adım & Postür', 'Sabit Merkez', 'Sol Adım & Tempo'] },
   { key: 'wall_ball', label: 'Sağlık Topu Atışı (Wall Ball)', phases: ['Çömelme', 'Hedefe Atış', 'Yumuşak Yakalama'] },
   { key: 'db_snatch', label: 'Dumbbell Tek Kol Çekiş (DB Snatch)', phases: ['Yerden Kurulum', 'Dirsek Yüksek Çekiş', 'Baş Üstü Kilit'] },
   { key: 'air_squat', label: 'Vücut Ağırlığı Çömelme (Air Squat)', phases: ['Duruş', 'Paralel Altı', 'Tam Açılış'] },
+  { key: 'pistol_squat', label: 'Tek Bacak Çömelme (Pistol Squat)', phases: ['Tek Bacak Denge', 'Derin Pistol İnişi', 'Tek Bacak Kalkış'] },
   { key: 'push_up', label: 'Şınav / Yatay İtiş (Push-Up)', phases: ['Plank Kurulumu', 'Göğüs Zemine', 'Kollar Kilitli'] },
   { key: 'pull_up', label: 'Barfiks / Dikey Çekiş (Pull-Up)', phases: ['Aktif Asılış', 'Çene Bar Üstü', 'Kontrollü İniş'] },
+  { key: 'chest_to_bar', label: 'Göğüs Bara Barfiks (Chest-to-Bar)', phases: ['Aktif Asılma', 'Göğüs Bara Temas', 'Hollow Dönüş'] },
+  { key: 'muscle_up', label: 'Bar Üstü Geçiş (Muscle-Up)', phases: ['Kip Salınımı', 'Yüksek Çekiş', 'Bar Üstü Geçiş'] },
+  { key: 'ring_row', label: 'Halkada Yatay Çekiş (Ring Row)', phases: ['Düz Plank Asılış', 'Göğüs Halkaya', 'Kontrollü İniş'] },
+  { key: 'ring_dip', label: 'Halkada Dips (Ring Dip)', phases: ['Üst Destek', 'Derin Dips İnişi', 'Tam Kilit'] },
+  { key: 'rope_climb', label: 'Halat Tırmanışı (Rope Climb)', phases: ['Diz Çek & Kilitle', 'Bacakla İtiş', 'Yüksek Kavrama'] },
   { key: 'burpee', label: 'Burpee / Tam Vücut Patlama', phases: ['Zemine İniş', 'Ayakları Topla', 'Dikey Sıçrama'] },
   { key: 'box_jump', label: 'Kutu Sıçrama (Box Jump)', phases: ['Yükleme', 'Kutu Üstü Konuş', 'Kalça Kilidi'] },
   { key: 'toes_to_bar', label: 'Asılı Karın Çekişi (Toes-to-Bar)', phases: ['Aktif Asılış', 'Bacak Kaldırma', 'Kontrollü Dönüş'] },
   { key: 'hspu', label: 'Amut İtiş (Handstand Push-Up)', phases: ['Amut Dengesi', 'Kontrollü İniş', 'Dikey İtiş'] },
   { key: 'sit_up', label: 'Karın / Core Bükülme (Sit-Up)', phases: ['Sırtüstü Kurulum', 'Gövde Kaldırma', 'Öne Dokunuş'] },
+  { key: 'hollow_hold', label: 'Çukur Karın Tutuşu (Hollow Hold)', phases: ['Bel Kilidi', 'Aktif Hollow Gerimi', 'Sabit Tutuş'] },
+  { key: 'plank_hold', label: 'Ön Kol Plank (Plank Hold)', phases: ['Ön Kol Kurulum', 'Aktif Kor Kilidi', 'Sabit Hat'] },
   { key: 'jump_rope', label: 'İp Atlama (Jump Rope)', phases: ['Hazırlık', 'Hafif Sıçrama', 'Ritmik İniş'] },
   { key: 'rowing', label: 'Kürek / Ergometre Çekişi (Row)', phases: ['Catch (Öne Uzanma)', 'Bacak İtişi', 'Kola Çekiş'] },
+  { key: 'air_bike', label: 'Hava Bisikleti (Air Bike)', phases: ['Bacak İtişi', 'Kol Senkronu', 'Sabit Kadans'] },
   { key: 'running', label: 'Koşu / Taşıma (Running)', phases: ['İtiş Fazı', 'Adım Geçişi', 'Orta Ayak Konuş'] },
   { key: 'lunge', label: 'Adımlama / Tek Bacak (Lunge)', phases: ['Öne Adım', 'Diz Kontrolü', 'Geri İtiş'] },
 ];
@@ -171,20 +196,6 @@ export function slugifyMovementId(input: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-export function isSafeVideoUrl(url: string): boolean {
-  const trimmed = url.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith('/') || trimmed.startsWith('./')) {
-    return !trimmed.includes('..');
-  }
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
 export function inferAnimationKey(
   modality: Modality,
   equipment: EquipmentId[],
@@ -192,42 +203,89 @@ export function inferAnimationKey(
 ): string {
   const hint = normalizeTurkishAscii(nameHint);
 
-  if (hint.includes('thruster')) return 'thruster';
+  if (hint.includes('thruster')) {
+    return equipment.includes('dumbbell') || hint.includes('db') || hint.includes('dumbbell')
+      ? 'db_thruster'
+      : 'thruster';
+  }
   if (hint.includes('snatch')) {
     return equipment.includes('dumbbell') || hint.includes('db') || hint.includes('dumbbell')
       ? 'db_snatch'
       : 'snatch';
   }
-  if (hint.includes('clean') || hint.includes('jerk') || hint.includes('silke')) return 'clean_jerk';
-  if (hint.includes('deadlift') || hint.includes('rdl') || hint.includes('hinge') || hint.includes('good morning')) {
+  if (hint.includes('hang clean') || hint.includes('hang power clean') || hint.includes('diz ustu omuzlama')) {
+    return 'hang_clean';
+  }
+  if (hint.includes('push jerk') || hint.includes('split jerk') || hint.includes('altina girisli itis')) {
+    return 'push_jerk';
+  }
+  if (hint.includes('clean') || hint.includes('jerk') || hint.includes('silke') || hint.includes('silkme')) {
+    return 'clean_jerk';
+  }
+  if (hint.includes('sdhp') || hint.includes('sumo deadlift high pull') || hint.includes('yuksek cekis')) {
+    return 'sdhp';
+  }
+  if (hint.includes('rdl') || hint.includes('romanian') || hint.includes('romen')) {
+    return 'rdl';
+  }
+  if (hint.includes('deadlift') || hint.includes('hinge') || hint.includes('good morning')) {
     return 'deadlift';
   }
-  if (hint.includes('front squat') || hint.includes('goblet')) return 'squat_front';
+  if (hint.includes('overhead squat') || hint.includes('ohs') || hint.includes('bas ustu squat')) {
+    return 'overhead_squat';
+  }
+  if (hint.includes('goblet')) return 'goblet_squat';
+  if (hint.includes('pistol') || hint.includes('tek bacak squat')) return 'pistol_squat';
+  if (hint.includes('front squat')) return 'squat_front';
   if (hint.includes('lunge') || hint.includes('split squat') || hint.includes('bulgarian') || hint.includes('step')) {
     return 'lunge';
   }
   if (hint.includes('squat') || hint.includes('comelme')) {
     return equipment.includes('barbell') ? 'squat_barbell' : 'air_squat';
   }
+  if (hint.includes('turkish get') || hint.includes('tgu') || hint.includes('turk kalkisi')) {
+    return 'tgu';
+  }
+  if (hint.includes('farmer') || hint.includes('carry') || hint.includes('agir yuruyus')) {
+    return 'farmers_carry';
+  }
   if (hint.includes('handstand') || hint.includes('hspu') || hint.includes('amut')) return 'hspu';
-  if (hint.includes('push-up') || hint.includes('pushup') || hint.includes('sinav') || hint.includes('dip')) {
+  if (hint.includes('ring dip') || hint.includes('halkada dip') || hint.includes('halka dip') || hint.includes('dips')) {
+    return 'ring_dip';
+  }
+  if (hint.includes('ring row') || hint.includes('halkada yatay') || hint.includes('halka cekis')) {
+    return 'ring_row';
+  }
+  if (hint.includes('muscle-up') || hint.includes('muscle up') || hint.includes('bmu') || hint.includes('rmu')) {
+    return 'muscle_up';
+  }
+  if (hint.includes('chest-to-bar') || hint.includes('chest to bar') || hint.includes('c2b') || hint.includes('gogus bara')) {
+    return 'chest_to_bar';
+  }
+  if (hint.includes('rope climb') || hint.includes('halat tirman') || hint.includes('tirmanma ipi')) {
+    return 'rope_climb';
+  }
+  if (hint.includes('push-up') || hint.includes('pushup') || hint.includes('sinav')) {
     return 'push_up';
   }
   if (hint.includes('press') || hint.includes('overhead') || hint.includes('landmine')) return 'push_press';
   if (hint.includes('burpee') || hint.includes('devil')) return 'burpee';
   if (hint.includes('toes') || hint.includes('knee raise') || hint.includes('leg raise')) return 'toes_to_bar';
-  if (hint.includes('pull') || hint.includes('chin') || hint.includes('muscle') || hint.includes('rope climb')) {
-    return 'pull_up';
-  }
-  if (hint.includes('sit-up') || hint.includes('situp') || hint.includes('hollow') || hint.includes('v-up') || hint.includes('plank') || hint.includes('mekik')) {
+  if (hint.includes('pull') || hint.includes('chin')) return 'pull_up';
+  if (hint.includes('hollow') || hint.includes('cukur karin')) return 'hollow_hold';
+  if (hint.includes('plank')) return 'plank_hold';
+  if (hint.includes('sit-up') || hint.includes('situp') || hint.includes('v-up') || hint.includes('mekik')) {
     return 'sit_up';
   }
   if (hint.includes('box') || hint.includes('kutu')) return 'box_jump';
   if (hint.includes('wall ball') || hint.includes('med ball') || hint.includes('slam')) return 'wall_ball';
   if (hint.includes('swing') || hint.includes('kettlebell')) return 'kb_swing';
+  if (hint.includes('air bike') || hint.includes('assault') || hint.includes('echo bike') || hint.includes('bisiklet')) {
+    return 'air_bike';
+  }
   if (hint.includes('row') || hint.includes('kurek') || hint.includes('ski')) return 'rowing';
   if (hint.includes('rope') || hint.includes('double under') || hint.includes('single under')) return 'jump_rope';
-  if (hint.includes('run') || hint.includes('kosu') || hint.includes('sprint') || hint.includes('carry')) {
+  if (hint.includes('run') || hint.includes('kosu') || hint.includes('sprint')) {
     return 'running';
   }
 
@@ -235,12 +293,13 @@ export function inferAnimationKey(
   if (equipment.includes('kettlebell')) return 'kb_swing';
   if (equipment.includes('dumbbell')) return 'db_snatch';
   if (equipment.includes('barbell')) return 'squat_barbell';
-  if (equipment.includes('pullup_bar') || equipment.includes('rings') || equipment.includes('rope')) {
-    return 'pull_up';
-  }
+  if (equipment.includes('rope')) return 'rope_climb';
+  if (equipment.includes('rings')) return 'ring_row';
+  if (equipment.includes('pullup_bar')) return 'pull_up';
   if (equipment.includes('box')) return 'box_jump';
   if (equipment.includes('jump_rope')) return 'jump_rope';
-  if (equipment.includes('rower') || equipment.includes('bike')) return 'rowing';
+  if (equipment.includes('bike')) return 'air_bike';
+  if (equipment.includes('rower')) return 'rowing';
 
   if (modality === 'weightlifting') return 'squat_barbell';
   if (modality === 'monostructural') return 'running';
@@ -254,7 +313,11 @@ export function getAnimationPhasesForKey(animationKey: string): [string, string,
 
 export function escapeCsvField(value: string | number | undefined | null): string {
   if (value === undefined || value === null) return '';
-  const str = String(value);
+  let str = String(value);
+  // Excel CSV formül enjeksiyonu koruması (=, +, -, @, tab, CR ile başlayan metin hücreleri)
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -366,7 +429,7 @@ export function generateJsonTemplate(): string {
   const template = {
     schemaVersion: 1,
     description:
-      'HYBRID CAMP Toplu İçeri Aktarma Şablonu — "movements" dizisine yeni hareketler, "videoOverrides" nesnesine mevcut hareket ID video eşleştirmeleri ekleyebilirsiniz.',
+      'HYBRID CAMP Toplu İçe Aktarım Şablonu — "movements" dizisine yeni hareketler, "videoOverrides" nesnesine mevcut hareket ID video eşleştirmeleri ekleyebilirsiniz.',
     videoOverrides: {
       thruster: {
         videoUrl: 'https://example.com/videos/thruster.mp4',
@@ -1151,6 +1214,23 @@ function normalizeJsonMovement(
       ? (item.difficultyBase as Level)
       : 'intermediate';
 
+  const substitutions: MovementSubstitution[] = Array.isArray(item.substitutions)
+    ? item.substitutions
+        .map((sub): MovementSubstitution | null => {
+          if (!sub || typeof sub !== 'object') return null;
+          const rec = sub as Record<string, unknown>;
+          const reason = typeof rec.reason === 'string' ? rec.reason.trim() : '';
+          const alternativeMovementId =
+            typeof rec.alternativeMovementId === 'string'
+              ? slugifyMovementId(rec.alternativeMovementId)
+              : '';
+          const note = typeof rec.note === 'string' ? rec.note.trim() : '';
+          if (!reason || !alternativeMovementId) return null;
+          return { reason, alternativeMovementId, note };
+        })
+        .filter((s): s is MovementSubstitution => s !== null)
+    : [];
+
   const movement: Movement = {
     id,
     name: rawName,
@@ -1181,7 +1261,7 @@ function normalizeJsonMovement(
       experienced: parseJsonLevel('experienced'),
       expert: parseJsonLevel('expert'),
     },
-    substitutions: [],
+    substitutions,
     trackOneRepMax:
       typeof item.trackOneRepMax === 'boolean'
         ? item.trackOneRepMax
@@ -1275,6 +1355,15 @@ export function parseBulkImport(
     };
   }
 
+  if (cleaned.length > MAX_IMPORT_CHARS) {
+    return {
+      movements: [],
+      videoOverrides: {},
+      warnings: [],
+      errors: ['Dosya boyutu 2 MB sınırını aşıyor. Lütfen içeriği bölerek içe aktarın.'],
+    };
+  }
+
   const isJson =
     fileName.toLowerCase().endsWith('.json') || cleaned.startsWith('{') || cleaned.startsWith('[');
 
@@ -1292,6 +1381,14 @@ export function parseBulkImport(
     }
 
     if (Array.isArray(parsed)) {
+      if (parsed.length > MAX_IMPORT_ROWS) {
+        return {
+          movements: [],
+          videoOverrides: {},
+          warnings: [],
+          errors: [`Tek seferde en fazla ${MAX_IMPORT_ROWS} kayıt içe aktarılabilir.`],
+        };
+      }
       parsed.forEach((entry, idx) => {
         if (entry && typeof entry === 'object') {
           normalizeJsonMovement(
@@ -1335,6 +1432,14 @@ export function parseBulkImport(
           );
         }
         if (Array.isArray(root.movements)) {
+          if (root.movements.length > MAX_IMPORT_ROWS) {
+            return {
+              movements: [],
+              videoOverrides: {},
+              warnings: [],
+              errors: [`Tek seferde en fazla ${MAX_IMPORT_ROWS} hareket içe aktarılabilir.`],
+            };
+          }
           root.movements.forEach((entry, idx) => {
             if (entry && typeof entry === 'object') {
               normalizeJsonMovement(
@@ -1389,6 +1494,15 @@ export function parseBulkImport(
       videoOverrides: {},
       warnings: [],
       errors: ['CSV dosyasında başlık satırına ek olarak en az bir veri satırı bulunmalıdır.'],
+    };
+  }
+
+  if (rows.length - 1 > MAX_IMPORT_ROWS) {
+    return {
+      movements: [],
+      videoOverrides: {},
+      warnings: [],
+      errors: [`CSV dosyasında en fazla ${MAX_IMPORT_ROWS} veri satırı içe aktarılabilir.`],
     };
   }
 

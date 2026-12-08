@@ -820,6 +820,14 @@ interface MovementAnimationProps {
   coachOverride?: CoachVideoOverride;
   compact?: boolean;
   movementName?: string;
+  autoPlay?: boolean;
+}
+
+function getInitialReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 export const MovementAnimation: React.FC<MovementAnimationProps> = ({
@@ -829,6 +837,7 @@ export const MovementAnimation: React.FC<MovementAnimationProps> = ({
   coachOverride,
   compact = false,
   movementName = 'Hareket',
+  autoPlay = true,
 }) => {
   const resolvedVideo = useMemo(
     () =>
@@ -841,11 +850,57 @@ export const MovementAnimation: React.FC<MovementAnimationProps> = ({
     [movementId, coachOverride?.videoUrl, media.videoUrl, mediaBaseUrl]
   );
 
-  const [manualMode, setManualMode] = useState<'animation' | 'video' | null>(null);
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const sourceKey = `${movementId ?? ''}|${media.animationKey}|${resolvedVideo?.src ?? ''}`;
+
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(getInitialReducedMotion);
+  const [manualModeState, setManualModeState] = useState<{
+    key: string;
+    value: 'animation' | 'video' | null;
+  }>({ key: sourceKey, value: null });
+  const [failedSrcState, setFailedSrcState] = useState<{
+    key: string;
+    value: string | null;
+  }>({ key: sourceKey, value: null });
+  const [playOverride, setPlayOverride] = useState<{
+    key: string;
+    value: boolean;
+  } | null>(null);
+  const [interactState, setInteractState] = useState<{
+    key: string;
+    active: boolean;
+  }>({ key: sourceKey, active: false });
   const [slowMo, setSlowMo] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const [progressState, setProgressState] = useState<{
+    key: string;
+    value: number;
+  }>({ key: sourceKey, value: 0 });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const handleChange = (event: MediaQueryListEvent) => {
+      setPrefersReducedMotion(event.matches);
+      if (event.matches) {
+        setPlayOverride(null);
+        setInteractState({ key: sourceKey, active: false });
+      }
+    };
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', handleChange);
+      return () => mql.removeEventListener('change', handleChange);
+    }
+    mql.addListener(handleChange);
+    return () => mql.removeListener(handleChange);
+  }, [sourceKey]);
+
+  const manualMode = manualModeState.key === sourceKey ? manualModeState.value : null;
+  const failedSrc = failedSrcState.key === sourceKey ? failedSrcState.value : null;
+  const isPlaying =
+    playOverride && playOverride.key === sourceKey
+      ? playOverride.value
+      : autoPlay && !prefersReducedMotion;
+  const isInteracting = interactState.key === sourceKey ? interactState.active : false;
+  const rawProgress = progressState.key === sourceKey ? progressState.value : 0;
 
   const videoAvailable = Boolean(resolvedVideo && failedSrc !== resolvedVideo.src);
   const viewMode: 'animation' | 'video' =
@@ -858,8 +913,14 @@ export const MovementAnimation: React.FC<MovementAnimationProps> = ({
     EXTRA_RIG_LIBRARY[media.animationKey] ??
     RIG_LIBRARY.air_squat;
 
+  const shouldAnimate =
+    viewMode === 'animation' &&
+    (autoPlay
+      ? isPlaying
+      : !prefersReducedMotion && (isInteracting || isPlaying));
+
   useEffect(() => {
-    if (!isPlaying || viewMode === 'video') return;
+    if (!shouldAnimate) return;
     let frameId = 0;
     let lastTime = performance.now();
     const cycle = rig.cycleMs * (slowMo ? 2.1 : 1);
@@ -867,27 +928,52 @@ export const MovementAnimation: React.FC<MovementAnimationProps> = ({
     const tick = (now: number) => {
       const delta = now - lastTime;
       lastTime = now;
-      setProgress((prev) => (prev + delta / cycle) % 1);
+      setProgressState((prev) => ({
+        key: sourceKey,
+        value: ((prev.key === sourceKey ? prev.value : 0) + delta / cycle) % 1,
+      }));
       frameId = requestAnimationFrame(tick);
     };
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [isPlaying, slowMo, rig.cycleMs, viewMode]);
+  }, [shouldAnimate, slowMo, rig.cycleMs, sourceKey]);
+
+  const displayProgress = !shouldAnimate && !autoPlay ? 0 : rawProgress;
 
   const { pose, activePhaseIndex } = useMemo(() => {
     const [p0, p1, p2] = rig.poses;
-    if (progress < 0.38) {
-      return { pose: interpolatePose(p0, p1, progress / 0.38), activePhaseIndex: 0 };
+    if (displayProgress < 0.38) {
+      return { pose: interpolatePose(p0, p1, displayProgress / 0.38), activePhaseIndex: 0 };
     }
-    if (progress < 0.72) {
-      return { pose: interpolatePose(p1, p2, (progress - 0.38) / 0.34), activePhaseIndex: 1 };
+    if (displayProgress < 0.72) {
+      return {
+        pose: interpolatePose(p1, p2, (displayProgress - 0.38) / 0.34),
+        activePhaseIndex: 1,
+      };
     }
-    return { pose: interpolatePose(p2, p0, (progress - 0.72) / 0.28), activePhaseIndex: 2 };
-  }, [progress, rig.poses]);
+    return {
+      pose: interpolatePose(p2, p0, (displayProgress - 0.72) / 0.28),
+      activePhaseIndex: 2,
+    };
+  }, [displayProgress, rig.poses]);
 
-  const ropeAngle = progress * Math.PI * 4;
+  const ropeAngle = displayProgress * Math.PI * 4;
   const ropeControlY = 92 + Math.sin(ropeAngle) * 76;
+
+  const interactionProps = !autoPlay
+    ? {
+        onMouseEnter: () => setInteractState({ key: sourceKey, active: true }),
+        onMouseLeave: () => setInteractState({ key: sourceKey, active: false }),
+        onFocus: () => setInteractState({ key: sourceKey, active: true }),
+        onBlur: () => setInteractState({ key: sourceKey, active: false }),
+        onClick: () =>
+          setInteractState((prev) => ({
+            key: sourceKey,
+            active: prev.key === sourceKey ? !prev.active : true,
+          })),
+      }
+    : {};
 
   const svgGraphic = (
     <svg
@@ -895,6 +981,7 @@ export const MovementAnimation: React.FC<MovementAnimationProps> = ({
       className="rig-svg"
       role="img"
       aria-label={`${movementName} temsili hareket animasyonu`}
+      {...interactionProps}
     >
       {/* Zemin çizgisi */}
       <line x1="16" y1="156" x2="184" y2="156" className="rig-floor" />
@@ -1119,7 +1206,7 @@ export const MovementAnimation: React.FC<MovementAnimationProps> = ({
               muted={resolvedVideo.isAutoFromBaseUrl}
               autoPlay={resolvedVideo.isAutoFromBaseUrl}
               playsInline
-              onError={() => setFailedSrc(resolvedVideo.src)}
+              onError={() => setFailedSrcState({ key: sourceKey, value: resolvedVideo.src })}
               style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000' }}
             />
           )
@@ -1144,7 +1231,7 @@ export const MovementAnimation: React.FC<MovementAnimationProps> = ({
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => setIsPlaying((p) => !p)}
+              onClick={() => setPlayOverride({ key: sourceKey, value: !isPlaying })}
             >
               {isPlaying ? <Pause size={14} /> : <Play size={14} />}
               {isPlaying ? 'Duraklat' : 'Oynat'}
@@ -1169,7 +1256,12 @@ export const MovementAnimation: React.FC<MovementAnimationProps> = ({
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => setManualMode(viewMode === 'animation' ? 'video' : 'animation')}
+              onClick={() =>
+                setManualModeState({
+                  key: sourceKey,
+                  value: viewMode === 'animation' ? 'video' : 'animation',
+                })
+              }
             >
               {viewMode === 'animation' ? <Video size={14} /> : <Activity size={14} />}
               {viewMode === 'animation' ? 'Video' : 'Animasyon'}

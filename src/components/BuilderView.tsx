@@ -48,7 +48,8 @@ export const BuilderView: React.FC<BuilderViewProps> = ({
   const [format, setFormat] = useState<WodFormat>('rounds_with_rest');
   const [durationMin, setDurationMin] = useState(15);
   const [rounds, setRounds] = useState(4);
-  const [workSec, setWorkSec] = useState(30);
+  const [workSec, setWorkSec] = useState(20);
+  const [optionalWorkSec, setOptionalWorkSec] = useState('');
   const [restBetweenRoundsSec, setRestBetweenRoundsSec] = useState(60);
   const [restBetweenMovementsSec, setRestBetweenMovementsSec] = useState(15);
   const [notes, setNotes] = useState('');
@@ -80,14 +81,22 @@ export const BuilderView: React.FC<BuilderViewProps> = ({
     e.preventDefault();
     if (!title.trim() || exercises.length === 0) return;
 
+    const parsedOptionalWork = Number(optionalWorkSec);
+    const resolvedWorkSec =
+      format === 'tabata'
+        ? Math.max(10, workSec)
+        : format === 'rounds_with_rest' && Number.isFinite(parsedOptionalWork) && parsedOptionalWork >= 10
+          ? Math.round(parsedOptionalWork)
+          : undefined;
+
     const newWod: CustomWod = {
       id: `custom-${Date.now()}`,
-      title: title.trim().toUpperCase(),
+      title: title.trim().toLocaleUpperCase('tr-TR'),
       level,
       format,
       durationSec: durationMin * 60,
       rounds,
-      workSec: format === 'tabata' ? workSec : undefined,
+      workSec: resolvedWorkSec,
       restBetweenRoundsSec,
       restBetweenMovementsSec,
       notes: notes.trim(),
@@ -109,7 +118,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({
       durationSec: wod.durationSec ?? 900,
       timeCapSec: wod.format === 'for_time' ? wod.durationSec : undefined,
       rounds: wod.rounds ?? 4,
-      workSec: wod.workSec ?? 30,
+      workSec: wod.workSec ?? (wod.format === 'tabata' ? 20 : undefined),
       restSec: wod.restBetweenRoundsSec,
       restBetweenSetsSec: wod.restBetweenRoundsSec,
       restBetweenMovementsSec: wod.restBetweenMovementsSec,
@@ -135,7 +144,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({
       wod.restBetweenRoundsSec ? `Tur Arası Dinlenme: ${formatRestReadable(wod.restBetweenRoundsSec)}` : '',
       ...wod.exercises.map((ex) => {
         const name = movementMap[ex.movementId]?.name ?? ex.movementId;
-        const w = ex.weightKg ? ` @ ${ex.weightKg} kg` : '';
+        const w = ex.weightKg ? ` @ ${formatWeightValue(ex.weightKg, preferences.unit)}` : '';
         const r = ex.restAfterSec ? ` (Dinlenme: ${ex.restAfterSec} sn)` : '';
         return `- ${ex.sets > 1 ? `${ex.sets}×` : ''}${ex.reps} ${name}${w}${r}`;
       }),
@@ -280,6 +289,23 @@ export const BuilderView: React.FC<BuilderViewProps> = ({
                     className="input font-mono"
                     value={workSec}
                     onChange={(e) => setWorkSec(Math.max(10, Number(e.target.value) || 20))}
+                  />
+                </div>
+              ) : format === 'rounds_with_rest' ? (
+                <div className="field-group">
+                  <label className="field-label" htmlFor="builder-opt-work-sec">
+                    Tur Çalışma Süresi (sn · Opsiyonel)
+                  </label>
+                  <input
+                    id="builder-opt-work-sec"
+                    type="number"
+                    min={10}
+                    max={600}
+                    step={5}
+                    className="input font-mono"
+                    placeholder="Boş = Serbest Tur + Süreli Dinlenme"
+                    value={optionalWorkSec}
+                    onChange={(e) => setOptionalWorkSec(e.target.value)}
                   />
                 </div>
               ) : (
