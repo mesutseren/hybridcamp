@@ -318,10 +318,34 @@ export function escapeCsvField(value: string | number | undefined | null): strin
   if (typeof value === 'string' && /^[=+\-@\t\r]/.test(str)) {
     str = `'${str}`;
   }
-  if (/[",\r\n]/.test(str)) {
+  if (/[",;\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
+}
+
+/**
+ * Hoca Stüdyosu için tüm hareketlerin ön-doldurulmuş video eşleme kataloğunu üretir.
+ * Türkçe Excel uyumluluğu için UTF-8 BOM + noktalı virgül (;) ayraç kullanır.
+ * `parseBulkImport` ile %100 geri yüklenebilir.
+ */
+export function buildPrefilledVideoCatalogCsv(
+  movements: Movement[],
+  coachVideos: Record<string, CoachVideoOverride>
+): string {
+  const header = ['id', 'name', 'video_url', 'coach_note'].join(';');
+  const rows = movements.map((movement) => {
+    const override = coachVideos[movement.id];
+    const videoUrl = override?.videoUrl ?? movement.media.videoUrl ?? '';
+    const coachNote = override?.coachNote ?? movement.media.coachNote ?? '';
+    return [
+      escapeCsvField(movement.id),
+      escapeCsvField(movement.name),
+      escapeCsvField(videoUrl),
+      escapeCsvField(coachNote),
+    ].join(';');
+  });
+  return `\uFEFF${[header, ...rows].join('\r\n')}\r\n`;
 }
 
 function buildCsvRow(record: Partial<Record<CsvHeaderKey, string | number>>): string {
@@ -900,21 +924,8 @@ function buildMovementFromFlatRow(
   const rawId = (row.id ?? '').trim();
   const rawName = (row.name ?? '').trim();
   const id = rawId ? slugifyMovementId(rawId) : slugifyMovementId(rawName);
-
-  if (!id) {
-    errors.push(`${rowLabel}: "id" veya "name" alanı boş — satır atlandı.`);
-    return;
-  }
-
   const videoUrl = (row.video_url ?? '').trim();
   const coachNote = (row.coach_note ?? '').trim();
-
-  if (videoUrl && !isSafeVideoUrl(videoUrl)) {
-    errors.push(
-      `${rowLabel} (${id}): Geçersiz video URL "${videoUrl}". Sadece http(s):// veya /videos/... biçimi kabul edilir.`
-    );
-    return;
-  }
 
   const hasDetailFields = Boolean(
     (row.turkish_subtitle ?? '').trim() ||
@@ -931,7 +942,23 @@ function buildMovementFromFlatRow(
       (row.expert_variation ?? '').trim()
   );
 
-  // Mevcut hareket ID'si ile eşleşiyor ve yalnızca video/not güncellemesi içeriyorsa
+  if (!id) {
+    if (!videoUrl && !coachNote && !hasDetailFields) {
+      // Boş veya yalnızca ayraç içeren satırı hata üretmeden sessizce atla
+      return;
+    }
+    errors.push(`${rowLabel}: "id" veya "name" alanı boş — satır atlandı.`);
+    return;
+  }
+
+  if (videoUrl && !isSafeVideoUrl(videoUrl)) {
+    errors.push(
+      `${rowLabel} (${id}): Geçersiz video URL "${videoUrl}". Sadece http(s):// veya /videos/... biçimi kabul edilir.`
+    );
+    return;
+  }
+
+  // Mevcut hareket ID'si ile eşleşiyor ve yalnızca video/not kataloğu satırı ise
   if (existingIds.has(id) && !hasDetailFields) {
     if (videoUrl) {
       videoOverrides[id] = {
@@ -939,11 +966,8 @@ function buildMovementFromFlatRow(
         coachNote: coachNote || undefined,
         updatedAt: nowIso,
       };
-    } else {
-      warnings.push(
-        `${rowLabel} (${id}): Hareket zaten kütüphanede var ve yeni bir video_url girilmemiş; satır atlandı.`
-      );
     }
+    // video_url boşsa ön-doldurulmuş katalog satırı olarak hata/uyarı üretmeden sessizce atla
     return;
   }
 
@@ -1506,7 +1530,24 @@ export function parseBulkImport(
     };
   }
 
-  const headers = rows[0].map((h) => h.trim().toLowerCase().replace(/\s+/g, '_'));
+  const CSV_HEADER_ALIASES: Record<string, string> = {
+    hareket_id: 'id',
+    movement_id: 'id',
+    hareket_adi: 'name',
+    hareket: 'name',
+    videourl: 'video_url',
+    video: 'video_url',
+    video_link: 'video_url',
+    video_linki: 'video_url',
+    coachnote: 'coach_note',
+    hoca_notu: 'coach_note',
+    not: 'coach_note',
+  };
+
+  const headers = rows[0].map((h) => {
+    const normalized = normalizeTurkishAscii(h).trim().replace(/\s+/g, '_');
+    return CSV_HEADER_ALIASES[normalized] ?? normalized;
+  });
   if (!headers.includes('id') && !headers.includes('name')) {
     return {
       movements: [],

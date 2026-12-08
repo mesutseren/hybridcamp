@@ -8,6 +8,8 @@ import {
   AlertCircle,
   Trophy,
   Info,
+  Sparkles,
+  Wind,
   X,
 } from 'lucide-react';
 import { WORKOUTS } from '../data/workouts';
@@ -29,6 +31,7 @@ import type {
   WorkoutLogEntry,
 } from '../types/training';
 import { formatPrescriptionWeight, formatRestReadable } from '../utils/units';
+import { recommendMobilityForMovements } from '../utils/mobilityMatch';
 import { MovementAnimation } from './MovementAnimation';
 
 interface WorkoutsViewProps {
@@ -40,6 +43,7 @@ interface WorkoutsViewProps {
   onInspectMovement: (movement: Movement) => void;
   onSaveLog: (entry: Omit<WorkoutLogEntry, 'id'>) => void;
   onGoToBuilder: () => void;
+  onLaunchMobility?: (routineId: string) => void;
 }
 
 const CATEGORY_TABS: { id: string; label: string }[] = [
@@ -122,6 +126,7 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
   onInspectMovement,
   onSaveLog,
   onGoToBuilder,
+  onLaunchMobility,
 }) => {
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -241,6 +246,11 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
       selectedWorkout.blocks.find((b) => b.type === 'strength') ??
       selectedWorkout.blocks[0];
 
+    const workoutMovementIds = selectedWorkout.blocks.flatMap((b) =>
+      b.exercises.map((ex) => ex.movementId)
+    );
+    const recommendedFlow = recommendMobilityForMovements(workoutMovementIds);
+
     return (
       <section>
         <div className="row-between" style={{ marginBottom: 18, flexWrap: 'wrap' }}>
@@ -294,6 +304,50 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
             <h1 className="page-title">{selectedWorkout.title}</h1>
             <p className="page-subtitle">{selectedWorkout.description}</p>
           </div>
+        </div>
+
+        {/* Isınma → Ana WOD → Soğuma 3 Adımlı Tek Akış Şeridi */}
+        <div className="flow-ribbon surface" style={{ marginBottom: 20 }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={!onLaunchMobility}
+            onClick={() => onLaunchMobility?.(recommendedFlow.warmup.id)}
+            title={`${recommendedFlow.warmup.title} akışını aç`}
+          >
+            <Sparkles size={14} style={{ color: 'var(--gold)' }} />
+            <span>
+              <strong>1. Önerilen Isınma:</strong> {recommendedFlow.warmup.title} (
+              {recommendedFlow.warmup.durationMin} dk)
+            </span>
+          </button>
+
+          {mainBlock && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => launchBlockInTimer(selectedWorkout, mainBlock)}
+            >
+              <Play size={14} />
+              <span>
+                <strong>2. Ana Antrenman:</strong> Zamanlayıcıda Başlat
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={!onLaunchMobility}
+            onClick={() => onLaunchMobility?.(recommendedFlow.cooldown.id)}
+            title={`${recommendedFlow.cooldown.title} akışını aç`}
+          >
+            <Wind size={14} style={{ color: 'var(--rest)' }} />
+            <span>
+              <strong>3. Soğuma Akışı:</strong> {recommendedFlow.cooldown.title} (
+              {recommendedFlow.cooldown.durationMin} dk)
+            </span>
+          </button>
         </div>
 
         <div className="detail-layout">

@@ -42,6 +42,7 @@ export interface MobilityViewProps {
   movementMap: Record<string, Movement>;
   progress: MobilityProgress;
   soundEnabled: boolean;
+  initialRoutineId?: string | null;
   onCompleteRoutine: (routineId: string) => void;
   onInspectMovement: (movement: Movement) => void;
 }
@@ -78,19 +79,49 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
   movementMap,
   progress,
   soundEnabled,
+  initialRoutineId = null,
   onCompleteRoutine,
   onInspectMovement,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<'all' | MobilityCategory>('all');
   const [selectedZone, setSelectedZone] = useState<'all' | MobilityZone>('all');
-  const [activeRoutineId, setActiveRoutineId] = useState<string | null>(null);
-
-  const [player, setPlayer] = useState<PlayerState>({
-    phase: 'idle',
-    drillIndex: 0,
-    remainingSec: 0,
-    isRunning: false,
+  const [activeRoutineId, setActiveRoutineId] = useState<string | null>(() => {
+    if (!initialRoutineId) return null;
+    return routines.some((r) => r.id === initialRoutineId) ? initialRoutineId : null;
   });
+  const [prevInitialRoutineId, setPrevInitialRoutineId] = useState<string | null>(
+    initialRoutineId ?? null
+  );
+
+  const [player, setPlayer] = useState<PlayerState>(() => {
+    const matched = initialRoutineId
+      ? routines.find((r) => r.id === initialRoutineId)
+      : undefined;
+    return {
+      phase: 'idle',
+      drillIndex: 0,
+      remainingSec: matched ? Math.max(1, matched.drills[0]?.durationSec ?? 45) : 0,
+      isRunning: false,
+    };
+  });
+
+  // Dışarıdan gelen initialRoutineId değiştiğinde ilgili akışı doğrudan aç (useEffect'te setState olmadan)
+  if ((initialRoutineId ?? null) !== prevInitialRoutineId) {
+    const nextId = initialRoutineId ?? null;
+    setPrevInitialRoutineId(nextId);
+    if (nextId) {
+      const matched = routines.find((r) => r.id === nextId);
+      if (matched) {
+        setActiveRoutineId(matched.id);
+        setPlayer({
+          phase: 'idle',
+          drillIndex: 0,
+          remainingSec: Math.max(1, matched.drills[0]?.durationSec ?? 45),
+          isRunning: false,
+        });
+      }
+    }
+  }
 
   const soundEnabledRef = useRef(soundEnabled);
   useEffect(() => {

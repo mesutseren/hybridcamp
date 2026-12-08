@@ -5,6 +5,7 @@ import type {
   MobilityProgress,
   Movement,
   PersonalRecord,
+  PersonalRecordHistoryEntry,
   ProgramProgress,
   UserPreferences,
   WorkoutLogEntry,
@@ -24,6 +25,7 @@ const STORAGE_KEYS = {
 } as const;
 
 const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_PR_HISTORY_ENTRIES = 50;
 
 const VALID_BACKUP_KEYS = [
   'preferences',
@@ -74,6 +76,48 @@ function sanitizePlainObject<T = unknown>(source: Record<string, unknown>): Reco
     result[key] = val as T;
   }
   return result;
+}
+
+function sanitizePersonalRecordHistory(raw: unknown): PersonalRecordHistoryEntry[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const cleaned: PersonalRecordHistoryEntry[] = [];
+  for (const item of raw) {
+    if (!isPlainObject(item)) continue;
+    const kg = item.kg;
+    const date = item.date;
+    if (typeof kg !== 'number' || !Number.isFinite(kg) || kg <= 0) continue;
+    if (typeof date !== 'string' || !date.trim()) continue;
+    cleaned.push({ kg, date: date.trim() });
+  }
+  if (cleaned.length === 0) return undefined;
+  return cleaned.slice(-MAX_PR_HISTORY_ENTRIES);
+}
+
+function sanitizePersonalRecords(raw: Record<string, unknown>): Record<string, PersonalRecord> {
+  const clean: Record<string, PersonalRecord> = {};
+  const nowIso = new Date().toISOString();
+  for (const [key, val] of Object.entries(raw)) {
+    if (FORBIDDEN_OBJECT_KEYS.has(key) || !isPlainObject(val)) continue;
+    const oneRepMaxKg = val.oneRepMaxKg;
+    if (typeof oneRepMaxKg !== 'number' || !Number.isFinite(oneRepMaxKg) || oneRepMaxKg <= 0) {
+      continue;
+    }
+    const movementId =
+      typeof val.movementId === 'string' && val.movementId.trim() ? val.movementId.trim() : key;
+    const updatedAt =
+      typeof val.updatedAt === 'string' && val.updatedAt.trim() ? val.updatedAt.trim() : nowIso;
+    const note = typeof val.note === 'string' && val.note.trim() ? val.note.trim() : undefined;
+    const history = sanitizePersonalRecordHistory(val.history);
+    const record: PersonalRecord = {
+      movementId,
+      oneRepMaxKg,
+      updatedAt,
+      ...(note ? { note } : {}),
+      ...(history ? { history } : {}),
+    };
+    clean[key] = record;
+  }
+  return clean;
 }
 
 function sanitizeCoachVideos(raw: Record<string, unknown>): Record<string, CoachVideoOverride> {
@@ -186,11 +230,14 @@ export const storageRepository = {
 
   getPersonalRecords(): Record<string, PersonalRecord> {
     const raw = safeRead<unknown>(STORAGE_KEYS.prs, {});
-    return isPlainObject(raw) ? sanitizePlainObject<PersonalRecord>(raw) : {};
+    return isPlainObject(raw) ? sanitizePersonalRecords(raw) : {};
   },
 
   savePersonalRecords(prs: Record<string, PersonalRecord>): boolean {
-    return safeWrite(STORAGE_KEYS.prs, prs);
+    const clean = isPlainObject(prs)
+      ? sanitizePersonalRecords(prs as unknown as Record<string, unknown>)
+      : {};
+    return safeWrite(STORAGE_KEYS.prs, clean);
   },
 
   getCustomWods(): CustomWod[] {
@@ -333,7 +380,7 @@ export const storageRepository = {
           ? parsed.prs
           : null;
       if (rawPrs) {
-        this.savePersonalRecords(sanitizePlainObject<PersonalRecord>(rawPrs));
+        this.savePersonalRecords(sanitizePersonalRecords(rawPrs));
       }
 
       if (Array.isArray(parsed.customWods)) {

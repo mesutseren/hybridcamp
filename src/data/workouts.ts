@@ -749,4 +749,390 @@ export const WORKOUTS: Workout[] = [
       },
     ],
   },
+  {
+    id: 'benchmark-dt',
+    title: 'DT — HALTER KOMPLEKSİ',
+    category: 'benchmark',
+    benchmarkGroup: 'Hero',
+    primaryFormat: 'for_time',
+    estimatedMinutes: 25,
+    equipment: ['barbell'],
+    focus: 'Barbell Cycling · Kavrama & Patlayıcı Güç',
+    description:
+      'Efsanevi 5 turluk halter kompleksi: her turda 12 Deadlift, 9 Hang Power Clean ve 6 Push Jerk. Kavrama yönetimi ve akıcı bar geçişlerinin en keskin sınavıdır.',
+    coachStrategy:
+      'En kritik taktik: 11. Deadlift’ten sonra barı 3 saniye bırak, nefes al; 12. Deadlift ile kalkıp hiç bırakmadan Hang Power Clean’e bağla. Aynı stratejiyi 8+1 Clean → Push Jerk geçişinde uygula.',
+    blocks: [
+      {
+        id: 'dt-warmup',
+        type: 'warmup',
+        format: 'rounds_with_rest',
+        title: 'Arka Zincir & Bar Isınması',
+        rounds: 2,
+        restBetweenRoundsSec: 30,
+        instructions: 'Boş barla 2 akıcı tur RDL ve omuz açışı; bel ve ön kolları komplekse hazırla.',
+        exercises: [
+          {
+            movementId: 'romanian-deadlift',
+            byLevel: {
+              beginner: { reps: '8', weightKg: { male: 20, female: 15 }, restSec: 15, note: '3 sn kontrollü iniş' },
+              intermediate: { reps: '8', weightKg: { male: 30, female: 20 }, restSec: 15 },
+              experienced: { reps: '10', weightKg: { male: 40, female: 25 }, restSec: 15 },
+              expert: { reps: '10', weightKg: { male: 50, female: 35 }, restSec: 10 },
+            },
+          },
+        ],
+      },
+      {
+        id: 'dt-wod',
+        type: 'metcon',
+        format: 'for_time',
+        title: 'Ana WOD — 5 Tur DT For Time',
+        subtitle: 'Time Cap: 12 dk · 12-9-6 Halter Kompleksi',
+        rounds: 5,
+        timeCapSec: 720,
+        restBetweenRoundsSec: 20,
+        instructions:
+          '5 tur boyunca 12 Deadlift + 9 Hang Power Clean + 6 Push Jerk tamamla. Ağırlığı her turda 9 Hang Power Clean’i en fazla 2 parçada bitirebileceğin düzeyde seç.',
+        exercises: [
+          {
+            movementId: 'deadlift',
+            byLevel: {
+              beginner: { reps: '12', weightKg: { male: 35, female: 25 }, restSec: 15, note: '6+5+1 bölerek kavramayı koru.' },
+              intermediate: { reps: '12', weightKg: { male: 50, female: 35 }, restSec: 10, note: '11+1 geçiş taktiği uygula.' },
+              experienced: { reps: '12', weightKg: { male: 70, female: 47.5 }, restSec: 5, note: 'Standart Rx DT ağırlığı (155/105 lb).' },
+              expert: { reps: '12', weightKg: { male: 85, female: 57.5 }, restSec: 0, note: 'Ağır DT (Rx+) — keskin Hook Grip.' },
+            },
+          },
+          {
+            movementId: 'hang-power-clean',
+            byLevel: {
+              beginner: { reps: '9', weightKg: { male: 35, female: 25 }, restSec: 15 },
+              intermediate: { reps: '9', weightKg: { male: 50, female: 35 }, restSec: 10 },
+              experienced: { reps: '9', weightKg: { male: 70, female: 47.5 }, restSec: 5, note: '5+3+1 veya 8+1 böl.' },
+              expert: { reps: '9', weightKg: { male: 85, female: 57.5 }, restSec: 0 },
+            },
+          },
+          {
+            movementId: 'push-jerk',
+            byLevel: {
+              beginner: { reps: '6', weightKg: { male: 35, female: 25 }, variationOverride: 'Push Press veya Push Jerk', restSec: 25 },
+              intermediate: { reps: '6', weightKg: { male: 50, female: 35 }, restSec: 15 },
+              experienced: { reps: '6', weightKg: { male: 70, female: 47.5 }, restSec: 10, note: 'Kesintisiz 6 tekrar hedefle.' },
+              expert: { reps: '6', weightKg: { male: 85, female: 57.5 }, restSec: 0 },
+            },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'hybrid-canakkale-engine',
+    title: 'ÇANAKKALE HİBRİT MOTORU',
+    category: 'engine',
+    primaryFormat: 'for_time',
+    estimatedMinutes: 30,
+    equipment: ['bike', 'kettlebell', 'dumbbell', 'bodyweight'],
+    focus: 'Hibrit Kondisyon · Taşıma Gücü & Kor',
+    description:
+      'HYBRID CAMP Çanakkale imzalı 4 turluk hibrit dayanıklılık testi: Air Bike kalori patlaması, ağır Farmer’s Carry, Goblet Squat ve Plank stabilitesi.',
+    coachStrategy:
+      'Air Bike’ta 1. turda aşırı sprint atıp bacaklarını kilitleme; sürdürülebilir RPM bul. Farmer’s Carry’de kısa seri adımlarla omuzları dik tut, Plank’ta nefesi düzenle.',
+    blocks: [
+      {
+        id: 'canakkale-wod',
+        type: 'metcon',
+        format: 'for_time',
+        title: 'Ana WOD — 4 Tur Hibrit Akış',
+        subtitle: 'Time Cap: 18 dk',
+        rounds: 4,
+        timeCapSec: 1080,
+        restBetweenMovementsSec: 10,
+        instructions:
+          '4 tur boyunca 4 istasyonu sırayla tamamla. Amaç tüm turları benzer tempoda, taşıma ve kor formunu bozmadan bitirmektir.',
+        exercises: [
+          {
+            movementId: 'assault-bike',
+            byLevel: {
+              beginner: { reps: '10 cal', restSec: 15, note: 'Sabit 50–55 RPM tempo.' },
+              intermediate: { reps: '14 cal', restSec: 10 },
+              experienced: { reps: '18 cal (E) / 14 cal (K)', restSec: 5 },
+              expert: { reps: '24 cal (E) / 18 cal (K)', restSec: 0 },
+            },
+          },
+          {
+            movementId: 'farmers-carry',
+            byLevel: {
+              beginner: { reps: '30 m', weightKg: { male: 16, female: 10, label: '(El başı)' }, restSec: 15 },
+              intermediate: { reps: '40 m', weightKg: { male: 24, female: 16, label: '(El başı)' }, restSec: 10 },
+              experienced: { reps: '50 m', weightKg: { male: 32, female: 24, label: '(El başı)' }, restSec: 5 },
+              expert: { reps: '60 m', weightKg: { male: 36, female: 24, label: '(El başı)' }, restSec: 0 },
+            },
+          },
+          {
+            movementId: 'goblet-squat',
+            byLevel: {
+              beginner: { reps: '12', weightKg: { male: 12, female: 8 }, restSec: 15 },
+              intermediate: { reps: '15', weightKg: { male: 16, female: 12 }, restSec: 10 },
+              experienced: { reps: '18', weightKg: { male: 24, female: 16 }, restSec: 5 },
+              expert: { reps: '20', weightKg: { male: 32, female: 24 }, restSec: 0 },
+            },
+          },
+          {
+            movementId: 'plank-hold',
+            byLevel: {
+              beginner: { reps: '30 sn', restSec: 20 },
+              intermediate: { reps: '40 sn', restSec: 15 },
+              experienced: { reps: '50 sn', restSec: 10 },
+              expert: { reps: '60 sn', variationOverride: 'Ağırlıklı veya RKC Plank', restSec: 0 },
+            },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'daily-dikey-zirve',
+    title: 'DİKEY ZİRVE (16 DK AMRAP)',
+    category: 'daily_wod',
+    primaryFormat: 'amrap',
+    estimatedMinutes: 28,
+    equipment: ['rope', 'rings', 'dumbbell', 'bodyweight'],
+    focus: 'Halat Tırmanışı · Halka Dips · Çift DB & Kor',
+    description:
+      'Üst vücut çekiş-itiş dayanıklılığını çift dumbbell bacak motoru ve jimnastik kor kontrolüyle birleştiren 16 dakikalık tempolu AMRAP.',
+    coachStrategy:
+      'Halat tırmanışında bacak kilidini (J-Hook) sağlam kurarak kollarını koru. Ring Dip’lerde tükenmeye yaklaşmadan 2–3 tekrar kala kısa mola ver; Hollow Hold’da beli zemine yapıştır.',
+    blocks: [
+      {
+        id: 'dikey-warmup',
+        type: 'warmup',
+        format: 'rounds_with_rest',
+        title: 'Halka Çekiş & Omuz Isınması',
+        rounds: 2,
+        restBetweenRoundsSec: 30,
+        instructions: '2 tur kontrollü Ring Row ile kürek kemiklerini ve kavramayı tırmanışa hazırla.',
+        exercises: [
+          {
+            movementId: 'ring-row',
+            byLevel: {
+              beginner: { reps: '8', variationOverride: '45° Dik Ring Row', restSec: 20 },
+              intermediate: { reps: '10', variationOverride: '30° Ring Row', restSec: 15 },
+              experienced: { reps: '12', variationOverride: 'Yatay Ring Row', restSec: 15 },
+              expert: { reps: '12', variationOverride: 'Ayaklar Kutuda Ring Row', restSec: 10 },
+            },
+          },
+        ],
+      },
+      {
+        id: 'dikey-wod',
+        type: 'metcon',
+        format: 'amrap',
+        title: 'Ana WOD — 16 dk AMRAP',
+        subtitle: 'Mümkün olduğunca çok tur',
+        durationSec: 960,
+        restBetweenRoundsSec: 15,
+        instructions:
+          '16 dakika boyunca 4 istasyonu akıcı bir ritimle dön. Halat inişlerinde her zaman el-el kontrollü in.',
+        exercises: [
+          {
+            movementId: 'rope-climb',
+            byLevel: {
+              beginner: { reps: '6 çekiş', variationOverride: 'Ring Row veya Yerden Halat Çekişi', restSec: 15 },
+              intermediate: { reps: '1 tırmanış', variationOverride: '3.5 m Kontrollü Halat Tırmanışı', restSec: 10 },
+              experienced: { reps: '2 tırmanış', variationOverride: '4.5 m Rx Halat Tırmanışı', restSec: 5 },
+              expert: { reps: '2 tırmanış', variationOverride: '1 Legless + 1 Standart Tırmanış', restSec: 0 },
+            },
+          },
+          {
+            movementId: 'ring-dip',
+            byLevel: {
+              beginner: { reps: '8', variationOverride: 'Kutu Dips / Bantlı Ring Dip', restSec: 15 },
+              intermediate: { reps: '8', variationOverride: 'Bantlı Ring Dip / Paralel Dip', restSec: 10 },
+              experienced: { reps: '10', variationOverride: 'Standart Ring Dip (Rx)', restSec: 5 },
+              expert: { reps: '12', variationOverride: 'Strict Ring Dip (RTO)', restSec: 0 },
+            },
+          },
+          {
+            movementId: 'dumbbell-thruster',
+            byLevel: {
+              beginner: { reps: '8', weightKg: { male: 10, female: 6, label: '(Çift DB)' }, restSec: 15 },
+              intermediate: { reps: '10', weightKg: { male: 15, female: 10, label: '(Çift DB)' }, restSec: 10 },
+              experienced: { reps: '12', weightKg: { male: 22.5, female: 15, label: '(Çift DB)' }, restSec: 5 },
+              expert: { reps: '14', weightKg: { male: 25, female: 17.5, label: '(Çift DB)' }, restSec: 0 },
+            },
+          },
+          {
+            movementId: 'hollow-hold',
+            byLevel: {
+              beginner: { reps: '20 sn', variationOverride: 'Tuck Hollow Hold', restSec: 20 },
+              intermediate: { reps: '30 sn', variationOverride: 'Tek Bacak Açık Hollow', restSec: 15 },
+              experienced: { reps: '35 sn', variationOverride: 'Standart Hollow Hold', restSec: 10 },
+              expert: { reps: '25 tekrar', variationOverride: 'Hollow Body Rock', restSec: 0 },
+            },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'strength-denge-kontrol',
+    title: 'DENGE VE KONTROL (16 DK EMOM)',
+    category: 'strength_metcon',
+    primaryFormat: 'emom',
+    estimatedMinutes: 26,
+    equipment: ['barbell', 'kettlebell', 'pullup_bar', 'bodyweight'],
+    focus: 'Baş Üstü Stabilite · Tek Bacak · Jimnastik',
+    description:
+      'Teknik ustalık ve gövde kontrolüne adanmış 4 istasyonlu 16 dakikalık EMOM: Overhead Squat, Pistol Squat, Turkish Get-Up ve Chest-to-Bar Pull-Up.',
+    coachStrategy:
+      'Bu seans hız yarışı değil kalite sınavıdır. Her dakika 35–42 saniye içinde keskin formla bitirip kalan 18–25 saniyede nabzını düşür.',
+    blocks: [
+      {
+        id: 'denge-emom',
+        type: 'metcon',
+        format: 'emom',
+        title: '16 Dakika Teknik EMOM (4 Tur × 4 İstasyon)',
+        subtitle: 'Dk 1: OHS · Dk 2: Pistol Squat · Dk 3: Turkish Get-Up · Dk 4: Chest-to-Bar',
+        durationSec: 960,
+        rounds: 16,
+        intervalSec: 60,
+        instructions:
+          'Her dakika başında ilgili istasyonu kusursuz formda tamamla. Denge gerektiren hareketlerde acele etme.',
+        exercises: [
+          {
+            movementId: 'overhead-squat',
+            byLevel: {
+              beginner: { reps: '6 (Dk 1)', weightKg: { male: 15, female: 10 }, variationOverride: 'PVC / Boş Bar OHS', restSec: 25 },
+              intermediate: { reps: '5 (Dk 1)', weightKg: { percent1RM: 65 }, restSec: 22 },
+              experienced: { reps: '5 (Dk 1)', weightKg: { percent1RM: 72 }, restSec: 20 },
+              expert: { reps: '4 (Dk 1)', weightKg: { percent1RM: 80 }, restSec: 18 },
+            },
+          },
+          {
+            movementId: 'pistol-squat',
+            byLevel: {
+              beginner: { reps: '8 toplam (Dk 2)', variationOverride: 'Kutu Hedefli Tek Bacak Squat', restSec: 25 },
+              intermediate: { reps: '8 toplam (Dk 2)', variationOverride: 'Topuk Destekli / Bantlı Pistol', restSec: 22 },
+              experienced: { reps: '10 toplam (Dk 2)', variationOverride: 'Alternating Pistol Squat (Rx)', restSec: 20 },
+              expert: { reps: '12 toplam (Dk 2)', weightKg: { male: 12, female: 8 }, variationOverride: 'Ağırlıklı Pistol Squat', restSec: 18 },
+            },
+          },
+          {
+            movementId: 'turkish-get-up',
+            byLevel: {
+              beginner: { reps: '2 toplam (Dk 3)', weightKg: { male: 8, female: 6 }, restSec: 25, note: '1 sağ + 1 sol kontrollü' },
+              intermediate: { reps: '2 toplam (Dk 3)', weightKg: { male: 12, female: 8 }, restSec: 20 },
+              experienced: { reps: '2 toplam (Dk 3)', weightKg: { male: 16, female: 12 }, restSec: 18 },
+              expert: { reps: '2 toplam (Dk 3)', weightKg: { male: 24, female: 16 }, restSec: 15 },
+            },
+          },
+          {
+            movementId: 'chest-to-bar',
+            byLevel: {
+              beginner: { reps: '8 (Dk 4)', variationOverride: 'Göğüs Temaslı Ring Row', restSec: 25 },
+              intermediate: { reps: '8 (Dk 4)', variationOverride: 'Bantlı / Standart Pull-Up', restSec: 20 },
+              experienced: { reps: '10 (Dk 4)', variationOverride: 'Kipping Chest-to-Bar (Rx)', restSec: 18 },
+              expert: { reps: '12 (Dk 4)', variationOverride: 'Unbroken Chest-to-Bar', restSec: 15 },
+            },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'engine-bes-istasyon',
+    title: 'BEŞ İSTASYON MOTORU',
+    category: 'engine',
+    primaryFormat: 'rounds_with_rest',
+    estimatedMinutes: 32,
+    equipment: ['wall_ball', 'barbell', 'box', 'rower', 'pullup_bar'],
+    focus: '5 Dakikalık Yüksek İş · 1 Dk Dinlenme × 3 Tur',
+    description:
+      'Önce kısa Bar Muscle-Up / üst vücut patlayıcılık bloğu, ardından klasik 5 istasyonlu (Wall Ball, SDHP, Box Jump, Push Press, Kürek) 3 turluk anaerobik motor sınavı.',
+    coachStrategy:
+      'Her istasyonda 60 saniye boyunca durmadan puan/tekrar topla; son 5 saniyede ekipmanı bırakıp sıradaki istasyona geç. 3 turun sonunda toplam tekrar + kalori skorunu kaydet!',
+    blocks: [
+      {
+        id: 'bes-istasyon-skill',
+        type: 'strength',
+        format: 'strength',
+        title: 'Beceri Aktivasyonu — Bar Muscle-Up / Çekiş-İtiş',
+        subtitle: '3 set · Set arası 90 sn dinlenme',
+        rounds: 3,
+        restBetweenSetsSec: 90,
+        instructions: 'Ana motor öncesi sinir sistemini uyandırmak için 3 temiz, patlayıcı beceri seti uygula.',
+        exercises: [
+          {
+            movementId: 'bar-muscle-up',
+            byLevel: {
+              beginner: { sets: 3, reps: '6 + 6', variationOverride: 'Ring Row + Kutu Dips', restSec: 90 },
+              intermediate: { sets: 3, reps: '4', variationOverride: 'Jumping Bar Muscle-Up / Pull-Up + Dip', restSec: 90 },
+              experienced: { sets: 3, reps: '3', variationOverride: 'Bar Muscle-Up (veya 6 C2B)', restSec: 90 },
+              expert: { sets: 3, reps: '5', variationOverride: 'Unbroken Bar Muscle-Up', restSec: 90 },
+            },
+          },
+        ],
+      },
+      {
+        id: 'bes-istasyon-main',
+        type: 'metcon',
+        format: 'rounds_with_rest',
+        title: 'Ana WOD — 3 Tur × 5 İstasyon + 60 sn Dinlenme',
+        subtitle: 'Her istasyon 60 sn maks tekrar/kalori · Tur arası 60 sn dinlenme',
+        rounds: 3,
+        restBetweenRoundsSec: 60,
+        restBetweenMovementsSec: 5,
+        instructions:
+          '3 tur boyunca 5 istasyonu arka arkaya dön (istasyon başı ~60 sn). Her 5 istasyon sonunda tam 60 saniye dinlen.',
+        exercises: [
+          {
+            movementId: 'wall-ball',
+            byLevel: {
+              beginner: { reps: '60 sn maks', weightKg: { male: 6, female: 4 }, restSec: 5 },
+              intermediate: { reps: '60 sn maks', weightKg: { male: 7, female: 5 }, restSec: 5 },
+              experienced: { reps: '60 sn maks', weightKg: { male: 9, female: 6 }, restSec: 5 },
+              expert: { reps: '60 sn maks', weightKg: { male: 10, female: 7 }, restSec: 0 },
+            },
+          },
+          {
+            movementId: 'sdhp',
+            byLevel: {
+              beginner: { reps: '60 sn maks', weightKg: { male: 16, female: 12 }, variationOverride: 'Kettlebell SDHP', restSec: 5 },
+              intermediate: { reps: '60 sn maks', weightKg: { male: 30, female: 20 }, restSec: 5 },
+              experienced: { reps: '60 sn maks', weightKg: { male: 35, female: 25 }, restSec: 5 },
+              expert: { reps: '60 sn maks', weightKg: { male: 43, female: 30 }, restSec: 0 },
+            },
+          },
+          {
+            movementId: 'box-jump',
+            byLevel: {
+              beginner: { reps: '60 sn maks', variationOverride: 'Box Step-Up (40 cm)', restSec: 5 },
+              intermediate: { reps: '60 sn maks', variationOverride: 'Box Jump (50/40 cm)', restSec: 5 },
+              experienced: { reps: '60 sn maks', variationOverride: 'Box Jump (50 cm Rx)', restSec: 5 },
+              expert: { reps: '60 sn maks', variationOverride: 'Box Jump (60/50 cm)', restSec: 0 },
+            },
+          },
+          {
+            movementId: 'push-press',
+            byLevel: {
+              beginner: { reps: '60 sn maks', weightKg: { male: 20, female: 15 }, restSec: 5 },
+              intermediate: { reps: '60 sn maks', weightKg: { male: 30, female: 20 }, restSec: 5 },
+              experienced: { reps: '60 sn maks', weightKg: { male: 35, female: 25 }, restSec: 5 },
+              expert: { reps: '60 sn maks', weightKg: { male: 43, female: 30 }, restSec: 0 },
+            },
+          },
+          {
+            movementId: 'rowing',
+            byLevel: {
+              beginner: { reps: '60 sn maks cal', restSec: 60, note: 'Tur sonu 60 sn tam dinlenme!' },
+              intermediate: { reps: '60 sn maks cal', restSec: 60, note: 'Tur sonu 60 sn tam dinlenme!' },
+              experienced: { reps: '60 sn maks cal', restSec: 60, note: 'Tur sonu 60 sn tam dinlenme!' },
+              expert: { reps: '60 sn maks cal', restSec: 60, note: 'Tur sonu 60 sn tam dinlenme!' },
+            },
+          },
+        ],
+      },
+    ],
+  },
 ];

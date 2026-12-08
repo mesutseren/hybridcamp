@@ -16,6 +16,7 @@ import {
   Maximize2,
   Minimize2,
   Sun,
+  Wind,
   BookmarkCheck,
 } from 'lucide-react';
 import type {
@@ -34,6 +35,7 @@ import {
   unlockAudio,
 } from '../utils/audio';
 import { formatRestReadable, formatSeconds } from '../utils/units';
+import { DEFAULT_COOLDOWN_ROUTINE_ID } from '../utils/mobilityMatch';
 import { useWakeLock } from '../utils/useWakeLock';
 
 type TimerMode = 'for_time' | 'amrap' | 'emom' | 'interval' | 'strength';
@@ -43,6 +45,7 @@ interface TimerViewProps {
   preset: TimerPresetPayload | null;
   preferences: UserPreferences;
   onSaveQuickLog: (entry: Omit<WorkoutLogEntry, 'id'>) => void;
+  onLaunchMobility?: (routineId?: string) => void;
 }
 
 interface DerivedInitialConfig {
@@ -173,6 +176,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   preset,
   preferences,
   onSaveQuickLog,
+  onLaunchMobility,
 }) => {
   const initialConfig = deriveInitialConfig(preset);
 
@@ -1208,12 +1212,21 @@ export const TimerView: React.FC<TimerViewProps> = ({
           </div>
 
           {phase === 'done' && (
-            <div style={{ marginTop: 18 }}>
+            <div className="row" style={{ marginTop: 18, justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
               {savedNotice ? (
                 <span className="tag tag-work">Antrenman günlüğüne kaydedildi!</span>
               ) : (
                 <button type="button" className="btn btn-primary" onClick={handleQuickLog}>
                   <BookmarkCheck size={16} /> Bu Sonucu Günlüğe Kaydet
+                </button>
+              )}
+              {onLaunchMobility && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => onLaunchMobility(DEFAULT_COOLDOWN_ROUTINE_ID)}
+                >
+                  <Wind size={16} style={{ color: 'var(--rest)' }} /> 8 dk Soğuma Akışına Geç
                 </button>
               )}
             </div>

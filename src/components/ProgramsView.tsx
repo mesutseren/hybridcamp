@@ -26,6 +26,7 @@ import type {
   UserPreferences,
 } from '../types/training';
 import { formatPrescriptionWeight, formatRestReadable } from '../utils/units';
+import { recommendMobilityForMovements } from '../utils/mobilityMatch';
 import { MovementAnimation } from './MovementAnimation';
 
 export interface ProgramsViewProps {
@@ -38,6 +39,7 @@ export interface ProgramsViewProps {
   onResetProgramProgress: (programId: string, dayIds: string[]) => void;
   onLaunchTimer: (payload: TimerPresetPayload) => void;
   onInspectMovement: (movement: Movement) => void;
+  onLaunchMobility?: (routineId: string) => void;
 }
 
 function getProgramStats(program: TrainingProgram, completedDayIds: Record<string, string>) {
@@ -66,6 +68,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
   onResetProgramProgress,
   onLaunchTimer,
   onInspectMovement,
+  onLaunchMobility,
 }) => {
   const defaultProgramId = useMemo(() => {
     const levelMatch = programs.find((p) => p.targetLevels.includes(preferences.level));
@@ -396,6 +399,10 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
           const isCompleted = Boolean(completedAt);
           const completedDateLabel = formatShortTrDate(completedAt);
           const isRest = Boolean(day.isRestDay);
+          const dayFlow = recommendMobilityForMovements(
+            day.exercises.map((ex) => ex.movementId),
+            { isRestDay: isRest }
+          );
 
           const renderDayExercises = () =>
             day.exercises.length > 0 ? (
@@ -631,10 +638,22 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
                         className="row"
                         style={{
                           justifyContent: 'flex-end',
+                          gap: 8,
+                          flexWrap: 'wrap',
                           paddingTop: 10,
                           borderTop: '1px solid var(--border-hairline)',
                         }}
                       >
+                        {onLaunchMobility && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => onLaunchMobility(dayFlow.cooldown.id)}
+                          >
+                            <Wind size={14} style={{ color: 'var(--rest)' }} />{' '}
+                            {dayFlow.cooldown.title} ({dayFlow.cooldown.durationMin} dk)
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn btn-secondary"
@@ -649,6 +668,43 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
               ) : (
                 /* Normal Antrenman Günü İçeriği */
                 <div className="stack">
+                  {/* 3 Adımlı Tek Akış Şeridi: Isınma → Ana Antrenman → Soğuma */}
+                  <div className="flow-ribbon">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={!onLaunchMobility}
+                      onClick={() => onLaunchMobility?.(dayFlow.warmup.id)}
+                    >
+                      <Sparkles size={13} style={{ color: 'var(--gold)' }} />
+                      <span>
+                        <strong>1. Isınma:</strong> {dayFlow.warmup.title} ({dayFlow.warmup.durationMin}{' '}
+                        dk)
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => launchDayInTimer(selectedProgram, selectedWeek, day)}
+                    >
+                      <Play size={13} />
+                      <span>
+                        <strong>2. Ana Antrenman</strong> (Sayaç)
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={!onLaunchMobility}
+                      onClick={() => onLaunchMobility?.(dayFlow.cooldown.id)}
+                    >
+                      <Wind size={13} style={{ color: 'var(--rest)' }} />
+                      <span>
+                        <strong>3. Soğuma:</strong> {dayFlow.cooldown.durationMin} dk Esneme
+                      </span>
+                    </button>
+                  </div>
+
                   {/* Isınma Özeti */}
                   <div className="surface-elevated" style={{ padding: '10px 14px' }}>
                     <span

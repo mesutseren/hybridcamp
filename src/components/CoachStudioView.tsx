@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  Cloud,
   Copy,
   Download,
   ExternalLink,
@@ -11,6 +12,7 @@ import {
   FileJson,
   FileSpreadsheet,
   Film,
+  Pencil,
   PlayCircle,
   PlusCircle,
   Save,
@@ -120,6 +122,18 @@ function createInitialLevelForms(): Record<Level, QuickLevelFormState> {
   };
 }
 
+function escapeSemicolonCsvCell(value: string): string {
+  let str = value;
+  // Excel CSV formül enjeksiyonu koruması (=, +, -, @, tab, CR ile başlayan hücreler)
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[;"\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 function triggerFileDownload(content: string, filename: string, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -171,7 +185,8 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
   const [importSuccessBanner, setImportSuccessBanner] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // --- Tab 3: Yeni Hareket Ekle durumu ---
+  // --- Tab 3: Yeni Hareket Ekle / Düzenle durumu ---
+  const [editingMovementId, setEditingMovementId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [newSubtitle, setNewSubtitle] = useState('');
   const [newModality, setNewModality] = useState<Modality>('weightlifting');
@@ -219,6 +234,16 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
     const pct = total > 0 ? Math.round((linked / total) * 100) : 0;
     return { total, linked, pending, pct };
   }, [allMovements, coachVideos]);
+
+  const normalizedMediaBaseUrl = normalizeBaseUrl(mediaBaseUrl);
+  const hasCdnBaseUrl = Boolean(normalizedMediaBaseUrl);
+  const editingMovement = useMemo(
+    () =>
+      editingMovementId
+        ? customMovements.find((m) => m.id === editingMovementId) ?? null
+        : null,
+    [customMovements, editingMovementId]
+  );
 
   const filteredMovementsForVideo = useMemo(() => {
     const q = videoSearch.trim().toLocaleLowerCase('tr-TR');
@@ -349,6 +374,21 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
     );
   };
 
+  const handleExportPreFilledVideoCsv = () => {
+    const header = 'id;name;video_url;coach_note';
+    const rows = allMovements.map((m) => {
+      const videoUrl = coachVideos[m.id]?.videoUrl?.trim() || m.media.videoUrl?.trim() || '';
+      const coachNote = coachVideos[m.id]?.coachNote?.trim() || m.media.coachNote?.trim() || '';
+      return [m.id, m.name, videoUrl, coachNote].map(escapeSemicolonCsvCell).join(';');
+    });
+    const csvContent = `\uFEFF${[header, ...rows].join('\r\n')}\r\n`;
+    triggerFileDownload(
+      csvContent,
+      `hybrid-camp-video-sablonu-${new Date().toISOString().slice(0, 10)}.csv`,
+      'text/csv;charset=utf-8'
+    );
+  };
+
   // --- Tab 2: Toplu Yükleme İşleyicileri ---
   const parsedImport = useMemo(() => {
     if (!importText.trim()) return null;
@@ -417,6 +457,72 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
     }));
   };
 
+  const resetCreateForm = () => {
+    setEditingMovementId(null);
+    setNewName('');
+    setNewSubtitle('');
+    setNewModality('weightlifting');
+    setNewDifficulty('intermediate');
+    setNewEquipment(['dumbbell']);
+    setNewAnimKey('db_snatch');
+    setAnimKeyManuallySet(false);
+    setNewMuscles('');
+    setNewSummary('');
+    setNewStep1('');
+    setNewStep2('');
+    setNewStep3('');
+    setNewCues('');
+    setNewFault('');
+    setNewFaultFix('');
+    setNewVideoUrl('');
+    setNewCoachNote('');
+    setNewTrack1RM(false);
+    setLevelForms(createInitialLevelForms());
+  };
+
+  const handleStartEditMovement = (cm: Movement) => {
+    setActiveTab('create');
+    setEditingMovementId(cm.id);
+    setCreateFeedback(null);
+    setNewName(cm.name);
+    setNewSubtitle(cm.turkishSubtitle);
+    setNewModality(cm.modality);
+    setNewDifficulty(cm.difficultyBase);
+    setNewEquipment(cm.equipment.length > 0 ? [...cm.equipment] : ['bodyweight']);
+    setNewAnimKey(cm.media.animationKey);
+    setAnimKeyManuallySet(true);
+    setNewMuscles(cm.primaryMuscles.join(', '));
+    setNewSummary(cm.summary);
+    setNewStep1(cm.steps[0]?.instruction ?? '');
+    setNewStep2(cm.steps[1]?.instruction ?? '');
+    setNewStep3(cm.steps[2]?.instruction ?? '');
+    setNewCues(cm.cues.join('\n'));
+    setNewFault(cm.commonFaults[0]?.fault ?? '');
+    setNewFaultFix(cm.commonFaults[0]?.fix ?? '');
+    setNewVideoUrl(coachVideos[cm.id]?.videoUrl ?? cm.media.videoUrl ?? '');
+    setNewCoachNote(coachVideos[cm.id]?.coachNote ?? cm.media.coachNote ?? '');
+    setNewTrack1RM(Boolean(cm.trackOneRepMax));
+
+    const toLevelState = (lvl: Level): QuickLevelFormState => {
+      const g = cm.levelGuide[lvl];
+      return {
+        variationName: g.variationName ?? '',
+        maleKg: g.suggestedWeightKg?.male ? String(g.suggestedWeightKg.male) : '',
+        femaleKg: g.suggestedWeightKg?.female ? String(g.suggestedWeightKg.female) : '',
+        repRange: g.repRange ?? '8–12 tekrar',
+        restSec: String(g.recommendedRestSec ?? 90),
+      };
+    };
+
+    setLevelForms({
+      beginner: toLevelState('beginner'),
+      intermediate: toLevelState('intermediate'),
+      experienced: toLevelState('experienced'),
+      expert: toLevelState('expert'),
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleCreateCustomMovement = (e: React.FormEvent) => {
     e.preventDefault();
     setCreateFeedback(null);
@@ -437,12 +543,22 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
       return;
     }
 
-    const baseId = slugifyMovementId(trimmedName) || `ozel-hareket-${Date.now()}`;
-    let finalId = baseId;
-    let suffix = 2;
-    while (existingIdSet.has(finalId)) {
-      finalId = `${baseId}-${suffix}`;
-      suffix += 1;
+    const isEditing = Boolean(editingMovementId);
+    const existingEdited = isEditing
+      ? customMovements.find((m) => m.id === editingMovementId)
+      : undefined;
+
+    let finalId: string;
+    if (editingMovementId) {
+      finalId = editingMovementId;
+    } else {
+      const baseId = slugifyMovementId(trimmedName) || `ozel-hareket-${Date.now()}`;
+      finalId = baseId;
+      let suffix = 2;
+      while (existingIdSet.has(finalId)) {
+        finalId = `${baseId}-${suffix}`;
+        suffix += 1;
+      }
     }
 
     const muscles = newMuscles
@@ -497,8 +613,8 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
       difficultyBase: newDifficulty,
       equipment: newEquipment.length > 0 ? newEquipment : ['bodyweight'],
       primaryMuscles: muscles.length > 0 ? muscles : ['Tüm Vücut'],
-      secondaryMuscles: [],
-      sensitivitySafe: [],
+      secondaryMuscles: existingEdited?.secondaryMuscles ?? [],
+      sensitivitySafe: existingEdited?.sensitivitySafe ?? [],
       summary: summaryText,
       steps:
         steps.length > 0
@@ -533,7 +649,7 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
         experienced: buildGuide('experienced'),
         expert: buildGuide('expert'),
       },
-      substitutions: [],
+      substitutions: existingEdited?.substitutions ?? [],
       trackOneRepMax: newTrack1RM,
       isCustom: true,
     };
@@ -546,26 +662,16 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
         coachNote: newCoachNote.trim() || undefined,
         updatedAt: new Date().toISOString(),
       });
+    } else if (isEditing && coachVideos[created.id]) {
+      onSaveCoachVideo(created.id, null);
     }
 
-    setNewName('');
-    setNewSubtitle('');
-    setNewMuscles('');
-    setNewSummary('');
-    setNewStep1('');
-    setNewStep2('');
-    setNewStep3('');
-    setNewCues('');
-    setNewFault('');
-    setNewFaultFix('');
-    setNewVideoUrl('');
-    setNewCoachNote('');
-    setNewTrack1RM(false);
-    setAnimKeyManuallySet(false);
-    setLevelForms(createInitialLevelForms());
+    resetCreateForm();
     setCreateFeedback({
       type: 'ok',
-      text: `"${created.name}" (${created.id}) hareket kütüphanesine eklendi!`,
+      text: isEditing
+        ? `"${created.name}" (${created.id}) başarıyla güncellendi!`
+        : `"${created.name}" (${created.id}) hareket kütüphanesine eklendi!`,
     });
   };
 
@@ -590,9 +696,21 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
         </div>
 
         <div className="chip-row">
-          <span className="tag tag-work">
-            <Video size={13} /> {videoStats.linked}/{videoStats.total} Video Bağlı
-          </span>
+          {hasCdnBaseUrl ? (
+            <>
+              <span className="tag tag-work">
+                <Cloud size={13} /> CDN Otomatik Eşleşme Aktif ({videoStats.total}/{videoStats.total}{' '}
+                &lt;id&gt;.mp4)
+              </span>
+              <span className="tag tag-rest">
+                <Video size={13} /> Özel Tekil URL: {videoStats.linked}
+              </span>
+            </>
+          ) : (
+            <span className="tag tag-work">
+              <Video size={13} /> {videoStats.linked}/{videoStats.total} Video Bağlı
+            </span>
+          )}
           <span className="tag tag-accent">
             <PlusCircle size={13} /> {customMovements.length} Özel Hareket
           </span>
@@ -659,35 +777,69 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
               </div>
             </div>
 
-            <div className="surface stat-tile">
-              <div className="stat-label">Videosu Bağlı</div>
-              <div className="stat-value font-mono" style={{ color: 'var(--work)' }}>
-                {videoStats.linked}
-              </div>
-              <div className="text-xs muted" style={{ marginTop: 4 }}>
-                %{videoStats.pct} gerçek hoca videosu
-              </div>
-            </div>
+            {hasCdnBaseUrl ? (
+              <>
+                <div className="surface stat-tile">
+                  <div className="stat-label">CDN Otomatik Eşleşme</div>
+                  <div className="stat-value font-mono" style={{ color: 'var(--work)' }}>
+                    {videoStats.total}/{videoStats.total}
+                  </div>
+                  <div className="text-xs muted" style={{ marginTop: 4 }}>
+                    Aktif (<code className="font-mono">&lt;id&gt;.mp4</code>) · Eksik dosyalar
+                    temsili animasyona düşer
+                  </div>
+                </div>
 
-            <div className="surface stat-tile">
-              <div className="stat-label">Bekleyen (Temsili Animasyon)</div>
-              <div className="stat-value font-mono" style={{ color: 'var(--gold)' }}>
-                {videoStats.pending}
-              </div>
-              <div className="text-xs muted" style={{ marginTop: 4 }}>
-                Video eklenene kadar vektör çizim aktif
-              </div>
-            </div>
+                <div className="surface stat-tile">
+                  <div className="stat-label">Özel Tekil URL Override</div>
+                  <div className="stat-value font-mono" style={{ color: 'var(--rest)' }}>
+                    {videoStats.linked}
+                  </div>
+                  <div className="text-xs muted" style={{ marginTop: 4 }}>
+                    Diğer {videoStats.pending} hareket CDN taban adresinden otomatik eşleşir
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="surface stat-tile">
+                  <div className="stat-label">Videosu Bağlı</div>
+                  <div className="stat-value font-mono" style={{ color: 'var(--work)' }}>
+                    {videoStats.linked}
+                  </div>
+                  <div className="text-xs muted" style={{ marginTop: 4 }}>
+                    %{videoStats.pct} gerçek hoca videosu
+                  </div>
+                </div>
+
+                <div className="surface stat-tile">
+                  <div className="stat-label">Bekleyen (Temsili Animasyon)</div>
+                  <div className="stat-value font-mono" style={{ color: 'var(--gold)' }}>
+                    {videoStats.pending}
+                  </div>
+                  <div className="text-xs muted" style={{ marginTop: 4 }}>
+                    Video eklenene kadar vektör çizim aktif
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Video Kapsama Çubuğu */}
           <div className="surface" style={{ padding: '12px 16px' }}>
-            <div className="row-between" style={{ marginBottom: 6 }}>
-              <span className="text-xs muted" style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Kütüphane Video Tamamlama Oranı
+            <div className="row-between" style={{ marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
+              <span
+                className="text-xs muted"
+                style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}
+              >
+                {hasCdnBaseUrl
+                  ? 'CDN Otomatik Eşleşme Aktif + Özel Tekil URL Özeti'
+                  : 'Kütüphane Video Tamamlama Oranı'}
               </span>
               <span className="font-mono text-xs" style={{ fontWeight: 700 }}>
-                %{videoStats.pct} ({videoStats.linked} / {videoStats.total})
+                {hasCdnBaseUrl
+                  ? `${videoStats.total}/${videoStats.total} <id>.mp4 · Özel URL: ${videoStats.linked}`
+                  : `%${videoStats.pct} (${videoStats.linked} / ${videoStats.total})`}
               </span>
             </div>
             <div
@@ -701,7 +853,7 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
             >
               <div
                 style={{
-                  width: `${videoStats.pct}%`,
+                  width: `${hasCdnBaseUrl ? 100 : videoStats.pct}%`,
                   height: '100%',
                   background: 'var(--work)',
                   transition: 'width 0.25s ease',
@@ -894,13 +1046,22 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
               </button>
             </div>
 
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleExportVideoJson}
-            >
-              <Download size={14} /> Video Listesini JSON İndir
-            </button>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleExportPreFilledVideoCsv}
+              >
+                <FileSpreadsheet size={14} /> Mevcut Hareketleri CSV Olarak İndir (Video Şablonu)
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleExportVideoJson}
+              >
+                <Download size={14} /> Video Listesini JSON İndir
+              </button>
+            </div>
           </div>
 
           {/* Hareket Video Eşleştirme Listesi */}
@@ -968,7 +1129,11 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
 
                         {hasAnyVideo ? (
                           <span className="tag tag-work">
-                            <CheckCircle2 size={12} /> Video Bağlı
+                            <CheckCircle2 size={12} /> Özel Video Bağlı
+                          </span>
+                        ) : hasCdnBaseUrl ? (
+                          <span className="tag tag-rest">
+                            <Cloud size={12} /> CDN Otomatik ({m.id}.mp4)
                           </span>
                         ) : (
                           <span className="tag">Temsili Animasyon</span>
@@ -1099,6 +1264,13 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
               <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
                 <button
                   type="button"
+                  className="btn btn-primary"
+                  onClick={handleExportPreFilledVideoCsv}
+                >
+                  <FileSpreadsheet size={16} /> Mevcut Hareketleri CSV Olarak İndir (Video Şablonu)
+                </button>
+                <button
+                  type="button"
                   className="btn btn-secondary"
                   onClick={() =>
                     triggerFileDownload(
@@ -1108,7 +1280,7 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
                     )
                   }
                 >
-                  <FileSpreadsheet size={16} /> Excel / CSV Şablonu İndir
+                  <FileSpreadsheet size={16} /> Yeni Hareket CSV Şablonu
                 </button>
                 <button
                   type="button"
@@ -1428,12 +1600,37 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
         <div className="detail-layout">
           <form className="surface" style={{ padding: 22 }} onSubmit={handleCreateCustomMovement}>
             <div className="stack">
+              {editingMovementId && (
+                <div className="studio-edit-banner" role="status">
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <Pencil size={15} style={{ color: 'var(--gold)' }} />
+                    <span className="text-sm">
+                      Düzenleniyor:{' '}
+                      <strong>{editingMovement?.name ?? editingMovementId}</strong>{' '}
+                      <span className="font-mono text-xs muted">({editingMovementId})</span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      resetCreateForm();
+                      setCreateFeedback(null);
+                    }}
+                  >
+                    <X size={14} /> İptal
+                  </button>
+                </div>
+              )}
+
               <div className="row-between" style={{ flexWrap: 'wrap' }}>
                 <h2 style={{ fontSize: '1.35rem', textTransform: 'uppercase' }}>
-                  Tekli Özel Hareket Oluştur
+                  {editingMovementId ? 'Özel Hareketi Düzenle' : 'Tekli Özel Hareket Oluştur'}
                 </h2>
-                {computedSlug && (
-                  <span className="tag font-mono text-xs">ID: {computedSlug}</span>
+                {(editingMovementId || computedSlug) && (
+                  <span className="tag font-mono text-xs">
+                    ID: {editingMovementId ?? computedSlug}
+                  </span>
                 )}
               </div>
 
@@ -1858,11 +2055,35 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
 
               <div className="row-between" style={{ flexWrap: 'wrap', paddingTop: 4 }}>
                 <span className="text-xs muted">
-                  Eklenen hareket anında Hareket Kütüphanesi ve WOD Oluşturucu’da kullanılabilir.
+                  {editingMovementId
+                    ? 'Kaydettiğinde mevcut özel hareket aynı ID ile güncellenir.'
+                    : 'Eklenen hareket anında Hareket Kütüphanesi ve WOD Oluşturucu’da kullanılabilir.'}
                 </span>
-                <button type="submit" className="btn btn-primary">
-                  <PlusCircle size={16} /> Hareketi Kütüphaneye Ekle
-                </button>
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  {editingMovementId && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        resetCreateForm();
+                        setCreateFeedback(null);
+                      }}
+                    >
+                      <X size={15} /> İptal
+                    </button>
+                  )}
+                  <button type="submit" className="btn btn-primary">
+                    {editingMovementId ? (
+                      <>
+                        <Save size={16} /> Değişiklikleri Kaydet
+                      </>
+                    ) : (
+                      <>
+                        <PlusCircle size={16} /> Hareketi Kütüphaneye Ekle
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           </form>
@@ -1885,8 +2106,16 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
                     const hasVideo = Boolean(
                       coachVideos[cm.id]?.videoUrl?.trim() || cm.media.videoUrl?.trim()
                     );
+                    const isBeingEdited = editingMovementId === cm.id;
                     return (
-                      <div key={cm.id} className="surface-elevated" style={{ padding: 14 }}>
+                      <div
+                        key={cm.id}
+                        className="surface-elevated"
+                        style={{
+                          padding: 14,
+                          borderColor: isBeingEdited ? 'var(--gold)' : undefined,
+                        }}
+                      >
                         <div className="row-between" style={{ marginBottom: 6, gap: 6 }}>
                           <span className="tag tag-accent">
                             {MODALITY_META[cm.modality].code} · {MODALITY_META[cm.modality].label}
@@ -1909,7 +2138,7 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
                         <div className="font-mono text-xs muted" style={{ marginBottom: 10 }}>
                           ID: {cm.id}
                         </div>
-                        <div className="row" style={{ gap: 6 }}>
+                        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -1919,8 +2148,20 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
                           </button>
                           <button
                             type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleStartEditMovement(cm)}
+                          >
+                            <Pencil size={13} /> Düzenle
+                          </button>
+                          <button
+                            type="button"
                             className="btn btn-danger btn-sm"
-                            onClick={() => onDeleteCustomMovement(cm.id)}
+                            onClick={() => {
+                              if (isBeingEdited) {
+                                resetCreateForm();
+                              }
+                              onDeleteCustomMovement(cm.id);
+                            }}
                           >
                             <Trash2 size={13} /> Sil
                           </button>

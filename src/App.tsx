@@ -126,6 +126,8 @@ export function App() {
 
   const [timerPreset, setTimerPreset] = useState<TimerPresetPayload | null>(null);
   const [timerPresetKey, setTimerPresetKey] = useState<number>(0);
+  const [initialMobilityRoutineId, setInitialMobilityRoutineId] = useState<string | null>(null);
+  const [mobilityLaunchKey, setMobilityLaunchKey] = useState<number>(0);
   const [inspectedMovement, setInspectedMovement] = useState<Movement | null>(null);
   const [swUpdateReg, setSwUpdateReg] = useState<ServiceWorkerRegistration | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -181,6 +183,7 @@ export function App() {
   }, []);
 
   const handleChangeTab = (nextTab: NavTab) => {
+    setInitialMobilityRoutineId(null);
     setActiveTab(nextTab);
     window.scrollTo({ top: 0 });
   };
@@ -222,14 +225,23 @@ export function App() {
   };
 
   const handleSavePersonalRecord = (movementId: string, oneRepMaxKg: number, note?: string) => {
+    const now = new Date().toISOString();
     setPersonalRecords((prev) => {
+      const existing = prev[movementId];
+      const baseHistory = existing?.history
+        ? [...existing.history]
+        : existing && existing.oneRepMaxKg > 0
+          ? [{ kg: existing.oneRepMaxKg, date: existing.updatedAt }]
+          : [];
+      const nextHistory = [...baseHistory, { kg: oneRepMaxKg, date: now }].slice(-50);
       const next: Record<string, PersonalRecord> = {
         ...prev,
         [movementId]: {
           movementId,
           oneRepMaxKg,
-          updatedAt: new Date().toISOString(),
+          updatedAt: now,
           note,
+          history: nextHistory,
         },
       };
       storageRepository.savePersonalRecords(next);
@@ -355,6 +367,13 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleLaunchMobility = (routineId?: string) => {
+    setInitialMobilityRoutineId(routineId ?? null);
+    setMobilityLaunchKey((k) => k + 1);
+    setActiveTab('mobility');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleReloadFromStorage = () => {
     setPreferences(storageRepository.getPreferences());
     setLogs(storageRepository.getLogs());
@@ -442,6 +461,7 @@ export function App() {
               customWods={customWods}
               personalRecords={personalRecords}
               onLaunchTimer={handleLaunchTimer}
+              onLaunchMobility={handleLaunchMobility}
               onInspectMovement={(m) => setInspectedMovement(m)}
               onSaveLog={handleSaveLog}
               onGoToBuilder={() => handleChangeTab('builder')}
@@ -458,6 +478,7 @@ export function App() {
                 onToggleDayComplete={handleToggleDayComplete}
                 onResetProgramProgress={handleResetProgramProgress}
                 onLaunchTimer={handleLaunchTimer}
+                onLaunchMobility={handleLaunchMobility}
                 onInspectMovement={(m) => setInspectedMovement(m)}
               />
             )}
@@ -476,9 +497,11 @@ export function App() {
 
             {activeTab === 'mobility' && (
               <LazyMobilityView
+                key={mobilityLaunchKey}
                 movementMap={movementMap}
                 progress={mobilityProgress}
                 soundEnabled={preferences.soundEnabled}
+                initialRoutineId={initialMobilityRoutineId}
                 onCompleteRoutine={handleCompleteMobilityRoutine}
                 onInspectMovement={(m) => setInspectedMovement(m)}
               />
@@ -490,6 +513,7 @@ export function App() {
                 preset={timerPreset}
                 preferences={preferences}
                 onSaveQuickLog={handleSaveLog}
+                onLaunchMobility={handleLaunchMobility}
               />
             )}
 
@@ -526,6 +550,7 @@ export function App() {
               <LazyToolsView
                 allMovements={allMovements}
                 preferences={preferences}
+                personalRecords={personalRecords}
                 onSavePersonalRecord={handleSavePersonalRecord}
               />
             )}

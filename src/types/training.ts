@@ -188,11 +188,17 @@ export interface WorkoutLogEntry {
   notes?: string;
 }
 
+export interface PersonalRecordHistoryEntry {
+  kg: number;
+  date: string;
+}
+
 export interface PersonalRecord {
   movementId: string;
   oneRepMaxKg: number;
   updatedAt: string;
   note?: string;
+  history?: PersonalRecordHistoryEntry[];
 }
 
 export interface CoachVideoOverride {

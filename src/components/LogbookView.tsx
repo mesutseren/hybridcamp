@@ -7,6 +7,8 @@ import {
   Plus,
   Calendar,
   Activity,
+  Flame,
+  Share2,
 } from 'lucide-react';
 import { MOVEMENTS } from '../data/movements';
 import { FORMAT_LABELS, LEVEL_META } from '../types/training';
@@ -18,6 +20,10 @@ import type {
 } from '../types/training';
 import { storageRepository } from '../storage/repository';
 import { formatWeightValue, kgToLb, lbToKg } from '../utils/units';
+import {
+  shareOrDownloadPrCard,
+  shareOrDownloadWorkoutCard,
+} from '../utils/shareCard';
 
 interface LogbookViewProps {
   allMovements?: Movement[];
@@ -48,6 +54,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
   const [manualRpe, setManualRpe] = useState(7);
   const [manualNotes, setManualNotes] = useState('');
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  const [sharingKey, setSharingKey] = useState<string | null>(null);
   const [nowMs] = useState(() => Date.now());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -71,6 +78,105 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
     const prCount = Object.keys(personalRecords).length;
     return { total: logs.length, weeklyCount, avgRpe, prCount };
   }, [logs, personalRecords, nowMs]);
+
+  const weeklyActivity = useMemo(() => {
+    const toMondayDate = (date: Date): Date => {
+      const dow = (date.getDay() + 6) % 7; // Pazartesi = 0
+      return new Date(date.getFullYear(), date.getMonth(), date.getDate() - dow, 0, 0, 0, 0);
+    };
+    const toDateKey = (date: Date): string =>
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+        date.getDate()
+      ).padStart(2, '0')}`;
+
+    const currentMonday = toMondayDate(new Date(nowMs));
+    const baseY = currentMonday.getFullYear();
+    const baseM = currentMonday.getMonth();
+    const baseD = currentMonday.getDate();
+
+    const weekCountsByKey = new Map<string, number>();
+    for (const log of logs) {
+      const parsed = new Date(log.date);
+      if (Number.isNaN(parsed.getTime())) continue;
+      const key = toDateKey(toMondayDate(parsed));
+      weekCountsByKey.set(key, (weekCountsByKey.get(key) ?? 0) + 1);
+    }
+
+    const weeks: { key: string; label: string; count: number; isCurrent: boolean }[] = [];
+    for (let offset = 7; offset >= 0; offset -= 1) {
+      const weekStart = new Date(baseY, baseM, baseD - offset * 7, 0, 0, 0, 0);
+      const key = toDateKey(weekStart);
+      const label =
+        offset === 0
+          ? 'Bu Hft'
+          : weekStart.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' });
+      weeks.push({
+        key,
+        label,
+        count: weekCountsByKey.get(key) ?? 0,
+        isCurrent: offset === 0,
+      });
+    }
+
+    const maxCount = Math.max(1, ...weeks.map((w) => w.count));
+
+    // Kesintisiz haftalık seri (bu hafta varsa bu haftadan, yoksa geçen haftadan geriye)
+    let streakWeeks = 0;
+    const currentKey = toDateKey(currentMonday);
+    const startOffset = (weekCountsByKey.get(currentKey) ?? 0) > 0 ? 0 : 1;
+    for (let offset = startOffset; offset < 104; offset += 1) {
+      const key = toDateKey(new Date(baseY, baseM, baseD - offset * 7, 0, 0, 0, 0));
+      if ((weekCountsByKey.get(key) ?? 0) > 0) {
+        streakWeeks += 1;
+      } else {
+        break;
+      }
+    }
+
+    return { weeks, maxCount, streakWeeks };
+  }, [logs, nowMs]);
+
+  const showNotice = (msg: string, ms = 3200) => {
+    setBackupMessage(msg);
+    setTimeout(() => setBackupMessage((cur) => (cur === msg ? null : cur)), ms);
+  };
+
+  const handleShareWorkout = async (entry: WorkoutLogEntry) => {
+    const key = `wod-${entry.id}`;
+    setSharingKey(key);
+    try {
+      const res = await shareOrDownloadWorkoutCard(entry);
+      if (res.status === 'shared') {
+        showNotice('HYBRID CAMP WOD paylaşım kartı paylaşıldı!');
+      } else if (res.status === 'downloaded') {
+        showNotice('HYBRID CAMP WOD paylaşım kartı (PNG) indirildi!');
+      }
+    } finally {
+      setSharingKey(null);
+    }
+  };
+
+  const handleSharePr = async (lift: Movement, pr: PersonalRecord) => {
+    const key = `pr-${lift.id}`;
+    setSharingKey(key);
+    try {
+      const res = await shareOrDownloadPrCard({
+        movementName: lift.name,
+        turkishSubtitle: lift.turkishSubtitle,
+        oneRepMaxKg: pr.oneRepMaxKg,
+        unit: preferences.unit,
+        updatedAt: pr.updatedAt,
+        note: pr.note,
+      });
+      if (res.status === 'shared') {
+        showNotice(`${lift.name} PR kartı paylaşıldı!`);
+      } else if (res.status === 'downloaded') {
+        showNotice(`${lift.name} PR paylaşım kartı (PNG) indirildi!`);
+      }
+    } finally {
+      setSharingKey(null);
+    }
+  };
 
   const handlePrSubmit = (movementId: string) => {
     const parsed = Number(prValueInput);
@@ -201,6 +307,57 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
         </div>
       </div>
 
+      {/* Son 8 Haftalık Antrenman Grafiği & Haftalık Seri */}
+      <div className="surface" style={{ padding: 18, marginBottom: 22 }}>
+        <div className="row-between" style={{ marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h2 style={{ fontSize: '1.15rem', textTransform: 'uppercase' }}>
+              Son 8 Haftalık Antrenman Sıklığı
+            </h2>
+            <div className="text-xs muted">
+              Haftalık antrenman düzenini takip et, seriyi bozma.
+            </div>
+          </div>
+
+          <span className="streak-pill">
+            <Flame size={14} />
+            {weeklyActivity.streakWeeks > 0
+              ? `${weeklyActivity.streakWeeks} Haftalık Seri`
+              : 'Serini Bu Hafta Başlat'}
+          </span>
+        </div>
+
+        <div className="weekly-chart" role="img" aria-label="Son 8 haftalık antrenman grafiği">
+          {weeklyActivity.weeks.map((week) => {
+            const heightPct =
+              week.count > 0 ? Math.max(14, Math.round((week.count / weeklyActivity.maxCount) * 100)) : 6;
+            return (
+              <div key={week.key} className="weekly-bar-col">
+                <span className="font-mono text-xs" style={{ fontWeight: 700, opacity: week.count > 0 ? 1 : 0.45 }}>
+                  {week.count}
+                </span>
+                <div className="weekly-bar-track">
+                  <div
+                    className={`weekly-bar-fill ${week.isCurrent ? 'current' : ''}`}
+                    style={{
+                      height: `${heightPct}%`,
+                      opacity: week.count > 0 ? 1 : 0.22,
+                    }}
+                    title={`${week.label}: ${week.count} antrenman`}
+                  />
+                </div>
+                <span
+                  className="text-xs muted"
+                  style={{ fontSize: '0.68rem', fontWeight: week.isCurrent ? 700 : 500 }}
+                >
+                  {week.label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="detail-layout">
         {/* Sol: Antrenman Geçmişi */}
         <div className="surface" style={{ padding: 20 }}>
@@ -327,6 +484,16 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
                       </span>
                       <button
                         type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={sharingKey === `wod-${entry.id}`}
+                        onClick={() => void handleShareWorkout(entry)}
+                        title="HYBRID CAMP PNG paylaşım kartı oluştur"
+                      >
+                        <Share2 size={13} />{' '}
+                        {sharingKey === `wod-${entry.id}` ? 'Hazırlanıyor...' : 'Paylaşım Kartı (PNG)'}
+                      </button>
+                      <button
+                        type="button"
                         className="btn btn-ghost btn-sm"
                         onClick={() => onDeleteLog(entry.id)}
                         aria-label="Kaydı sil"
@@ -384,23 +551,37 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
                     </div>
 
                     {!isEditing ? (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm font-mono"
-                        style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
-                        onClick={() => {
-                          setEditingPrId(lift.id);
-                          setPrValueInput(
-                            pr
-                              ? preferences.unit === 'lb'
-                                ? String(kgToLb(pr.oneRepMaxKg))
-                                : String(pr.oneRepMaxKg)
-                              : ''
-                          );
-                        }}
-                      >
-                        {pr ? formatWeightValue(pr.oneRepMaxKg, preferences.unit) : '+ Ekle'}
-                      </button>
+                      <div className="row" style={{ gap: 6, flexShrink: 0 }}>
+                        {pr && (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            disabled={sharingKey === `pr-${lift.id}`}
+                            onClick={() => void handleSharePr(lift, pr)}
+                            aria-label={`${lift.name} PR paylaşım kartı (PNG)`}
+                            title="PR Paylaşım Kartı (PNG)"
+                          >
+                            <Share2 size={14} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm font-mono"
+                          style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                          onClick={() => {
+                            setEditingPrId(lift.id);
+                            setPrValueInput(
+                              pr
+                                ? preferences.unit === 'lb'
+                                  ? String(kgToLb(pr.oneRepMaxKg))
+                                  : String(pr.oneRepMaxKg)
+                                : ''
+                            );
+                          }}
+                        >
+                          {pr ? formatWeightValue(pr.oneRepMaxKg, preferences.unit) : '+ Ekle'}
+                        </button>
+                      </div>
                     ) : (
                       <div className="row" style={{ gap: 4, flexShrink: 0 }}>
                         <input

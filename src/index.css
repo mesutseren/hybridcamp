@@ -1682,6 +1682,217 @@ button {
 }
 
 /* ==========================================================================
+   Sprint 4: Workout Flow Ribbon, Logbook Weekly Chart, Pace Cards & Studio Edit
+   ========================================================================== */
+
+.flow-ribbon {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.flow-step-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  text-align: left;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+}
+
+.flow-step-btn:hover {
+  border-color: var(--border-strong);
+}
+
+.flow-step-btn:active {
+  transform: scale(0.985);
+}
+
+.flow-step-btn.active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text-primary);
+}
+
+.flow-step-btn.done {
+  background: var(--work-soft);
+  border-color: color-mix(in srgb, var(--work) 38%, transparent);
+}
+
+.flow-step-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+}
+
+.flow-step-btn.active .flow-step-num {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.flow-step-btn.done .flow-step-num {
+  background: var(--work);
+  border-color: var(--work);
+  color: var(--work-ink);
+}
+
+@media (max-width: 720px) {
+  .flow-ribbon {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
+/* Logbook 8-Week Activity Chart & Streak Pill */
+.weekly-chart {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  padding-top: 8px;
+}
+
+.weekly-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.weekly-bar-track {
+  width: 100%;
+  max-width: 40px;
+  height: 112px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  padding: 2px;
+}
+
+.weekly-bar-fill {
+  width: 100%;
+  min-height: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  transition: height 0.25s ease, background-color 0.2s ease;
+}
+
+.weekly-bar-fill.active,
+.weekly-bar-fill.current {
+  background: var(--work);
+}
+
+.weekly-bar-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+@media (max-width: 520px) {
+  .weekly-chart {
+    gap: 4px;
+  }
+
+  .weekly-bar-track {
+    height: 92px;
+  }
+
+  .weekly-bar-label {
+    font-size: 0.65rem;
+  }
+}
+
+/* ToolsView Pace & Ergometer Result Grid */
+.pace-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+}
+
+.pace-result-card {
+  padding: 15px 16px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease;
+}
+
+.pace-result-card:hover {
+  border-color: var(--border-strong);
+}
+
+.pace-result-card.highlight {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+/* CoachStudioView Custom Movement Edit Banner */
+.studio-edit-banner {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--gold-soft);
+  border: 1px solid color-mix(in srgb, var(--gold) 44%, transparent);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
    Reduced Motion Preference
    ========================================================================== */
 
