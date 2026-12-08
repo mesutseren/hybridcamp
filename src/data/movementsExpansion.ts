@@ -144,6 +144,7 @@ export const EXTRA_MOVEMENTS: Movement[] = [
     media: {
       animationKey: 'hang_clean',
       animationPhases: ['Diz Üstü Hang', 'Kalça Patlaması', 'Omuz Yakalama'],
+      videoUrl: './videos/hang_squat_clean.mp4',
     },
     levelGuide: {
       beginner: {

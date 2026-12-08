@@ -178,6 +178,16 @@ export function resolveMovementVideoSource(params: {
 }
 
 /**
+ * Yerleşik örnek MP4 videolarıyla değiştirilmiş eski YouTube demo URL'leri.
+ * Daha önce siteyi ziyaret eden cihazların localStorage'ındaki yalnızca bu eski
+ * tohumlanmış YouTube kayıtları temizlenir; kullanıcının kendi eklediği URL'lere dokunulmaz.
+ */
+export const REPLACED_YOUTUBE_DEMO_URLS: Record<string, string> = {
+  thruster: 'https://www.youtube.com/watch?v=z0PGxb8BSq8',
+  'power-snatch': 'https://www.youtube.com/watch?v=ydHHsju1-Nc',
+};
+
+/**
  * Antrenör değerlendirmesi ve ilk kurulum için doğrulanmış örnek YouTube teknik demoları.
  * Hoca Stüdyosu'ndan tek tıkla yüklenebilir, kendi videolarınla değiştirilebilir veya temizlenebilir.
  */
@@ -194,17 +204,9 @@ export const SAMPLE_YOUTUBE_DEMOS: Record<string, { videoUrl: string; coachNote:
     videoUrl: 'https://www.youtube.com/watch?v=S5JSZKURFPo',
     coachNote: 'Örnek YouTube Demo (Barbell Deadlift Teknik — Kendi videonla değiştirebilirsin)',
   },
-  thruster: {
-    videoUrl: 'https://www.youtube.com/watch?v=z0PGxb8BSq8',
-    coachNote: 'Örnek YouTube Demo (Barbell Thruster Teknik — Kendi videonla değiştirebilirsin)',
-  },
   'clean-and-jerk': {
     videoUrl: 'https://www.youtube.com/watch?v=jiYPejuiNck',
     coachNote: 'Örnek YouTube Demo (Clean & Jerk Teknik — Kendi videonla değiştirebilirsin)',
-  },
-  'power-snatch': {
-    videoUrl: 'https://www.youtube.com/watch?v=ydHHsju1-Nc',
-    coachNote: 'Örnek YouTube Demo (Power Snatch Teknik — Kendi videonla değiştirebilirsin)',
   },
   'kettlebell-swing': {
     videoUrl: 'https://www.youtube.com/watch?v=kuZPzr_eldA',

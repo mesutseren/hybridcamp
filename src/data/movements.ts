@@ -319,6 +319,7 @@ const BASE_MOVEMENTS: Movement[] = [
     media: {
       animationKey: 'thruster',
       animationPhases: ['Ön Squat İnişi', 'Kalça Patlaması', 'Baş Üstü Kilit'],
+      videoUrl: './videos/thruster.mp4',
     },
     levelGuide: {
       beginner: {
@@ -501,6 +502,7 @@ const BASE_MOVEMENTS: Movement[] = [
     media: {
       animationKey: 'snatch',
       animationPhases: ['Geniş Kurulum', 'Kalça Patlaması', 'Baş Üstü Kilit'],
+      videoUrl: './videos/snatch.mp4',
     },
     levelGuide: {
       beginner: {

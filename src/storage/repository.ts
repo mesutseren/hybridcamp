@@ -10,7 +10,12 @@ import type {
   UserPreferences,
   WorkoutLogEntry,
 } from '../types/training';
-import { isSafeVideoUrl, normalizeBaseUrl, SAMPLE_YOUTUBE_DEMOS } from '../config/media';
+import {
+  isSafeVideoUrl,
+  normalizeBaseUrl,
+  REPLACED_YOUTUBE_DEMO_URLS,
+  SAMPLE_YOUTUBE_DEMOS,
+} from '../config/media';
 
 const STORAGE_KEYS = {
   preferences: 'wodforge_v1_preferences',
@@ -266,6 +271,20 @@ export const storageRepository = {
       safeWrite(STORAGE_KEYS.coachVideos, initial);
       safeWrite(STORAGE_KEYS.demosSeeded, true);
       return initial;
+    }
+
+    // Yerleşik yerel MP4 videolara geçirilen hareketlerde yalnızca eski tohumlanmış YouTube demosunu temizle
+    let migrated = false;
+    const cleaned: Record<string, CoachVideoOverride> = { ...existing };
+    for (const [id, oldDemoUrl] of Object.entries(REPLACED_YOUTUBE_DEMO_URLS)) {
+      if (cleaned[id]?.videoUrl === oldDemoUrl) {
+        delete cleaned[id];
+        migrated = true;
+      }
+    }
+    if (migrated) {
+      safeWrite(STORAGE_KEYS.coachVideos, cleaned);
+      return cleaned;
     }
     return existing;
   },

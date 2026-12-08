@@ -9,7 +9,7 @@ const APP_SHELL = [
 ];
 
 function isCacheableResponse(response) {
-  return Boolean(response && response.ok && response.type === 'basic');
+  return Boolean(response && response.status === 200 && response.type === 'basic');
 }
 
 function offlineResponse(text = 'Çevrimdışı') {
@@ -49,6 +49,8 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  // Video akışı ve Range (206 Partial Content) isteklerini tarayıcıya bırak (iOS Safari uyumu)
+  if (event.request.headers.has('range') || /\.(mp4|webm|m3u8|mov)$/i.test(url.pathname)) return;
 
   // 1) Sayfa gezintileri (HTML): Network-First + offline ./index.html yedeği
   if (event.request.mode === 'navigate') {
