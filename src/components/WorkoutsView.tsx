@@ -142,6 +142,7 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
 
   useEffect(() => {
     if (!showLogModal) return;
+    window.history.pushState({ hcNav: true }, '');
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowLogModal(false);
@@ -150,6 +151,27 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [showLogModal]);
+
+  useEffect(() => {
+    if (!selectedWorkoutId) return;
+    window.history.pushState({ hcNav: true }, '');
+  }, [selectedWorkoutId]);
+
+  useEffect(() => {
+    if (!showLogModal && !selectedWorkoutId) return;
+    const handleBack = (event: Event) => {
+      if (event.defaultPrevented) return;
+      if (showLogModal) {
+        event.preventDefault();
+        setShowLogModal(false);
+      } else if (selectedWorkoutId) {
+        event.preventDefault();
+        setSelectedWorkoutId(null);
+      }
+    };
+    window.addEventListener('hybridcamp-back', handleBack);
+    return () => window.removeEventListener('hybridcamp-back', handleBack);
+  }, [showLogModal, selectedWorkoutId]);
 
   const allWorkouts = useMemo(() => {
     const converted = customWods.map((cw) => convertCustomWodToWorkout(cw, movementMap));

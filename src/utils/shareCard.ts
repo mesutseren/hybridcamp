@@ -507,3 +507,180 @@ export async function shareOrDownloadPrCard(params: {
     `${params.movementName} 1RM PR: ${primaryWeight} (${altWeight})`
   );
 }
+
+export interface StravaShareCardParams {
+  aspect: 'story' | 'square'; // 9:16 (1080x1920) veya 1:1 (1080x1080)
+  title: string;
+  date: string;
+  athleteName?: string;
+  primaryMetricLabel: string;
+  primaryMetricValue: string;
+  metrics: { label: string; value: string; accent?: string }[];
+  hrZoneInfo?: { zone: number; label: string; color: string; pct: number };
+  footerNote?: string;
+}
+
+/**
+ * Strava tarzı tek ekran özet paylaşım kartı (9:16 Hikaye veya 1:1 Kare Post).
+ * Sporcunun kendi seçtiği metrikleri (skor, süre, nabız, kalori, mesafe, nefes)
+ * HYBRID CAMP Çanakkale kimliğiyle tek görselde toplar.
+ */
+export async function shareOrDownloadStravaCard(
+  params: StravaShareCardParams
+): Promise<ShareCardResult> {
+  const width = 1080;
+  const height = params.aspect === 'story' ? 1920 : 1080;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { status: 'unsupported' };
+
+  const parsedDate = new Date(params.date);
+  const dateLabel = Number.isNaN(parsedDate.getTime())
+    ? new Date().toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' })
+    : parsedDate.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' });
+
+  drawCardBackdrop(ctx, width, height);
+  drawCardHeaderAndFooter(ctx, width, height, dateLabel);
+
+  const isStory = params.aspect === 'story';
+  const padX = 76;
+  let y = isStory ? 260 : 214;
+
+  // Tarih & Sporcu rozeti
+  const headerPill = [
+    params.athleteName?.trim() ? params.athleteName.trim().toLocaleUpperCase('tr-TR') : 'KİŞİSEL ÖZET',
+    isStory ? '9:16 HİKAYE KARTI' : 'ANTRENMAN ÖZETİ',
+  ]
+    .filter(Boolean)
+    .join('  •  ');
+
+  ctx.fillStyle = '#EAB308';
+  ctx.font = '700 22px "JetBrains Mono", "Consolas", monospace';
+  ctx.fillText(truncateToWidth(ctx, headerPill, width - padX * 2), padX, y);
+  y += isStory ? 74 : 58;
+
+  // Antrenman Başlığı
+  ctx.fillStyle = '#F8FAFC';
+  ctx.font = `800 ${isStory ? 74 : 58}px "Inter", "Segoe UI", system-ui, sans-serif`;
+  const titleLines = wrapCanvasText(
+    ctx,
+    (params.title || 'HYBRID CAMP ANTRENMANI').toLocaleUpperCase('tr-TR'),
+    width - padX * 2,
+    2
+  );
+  for (const line of titleLines) {
+    ctx.fillText(line, padX, y);
+    y += isStory ? 84 : 66;
+  }
+
+  y += isStory ? 28 : 16;
+
+  // Ana Öne Çıkan Metrik Kutusu (Strava Hero Stat)
+  const heroH = isStory ? 250 : 196;
+  drawRoundedRect(ctx, padX, y, width - padX * 2, heroH, 28);
+  const heroGrad = ctx.createLinearGradient(padX, y, width - padX, y + heroH);
+  heroGrad.addColorStop(0, 'rgba(255, 77, 28, 0.22)');
+  heroGrad.addColorStop(1, 'rgba(234, 179, 8, 0.12)');
+  ctx.fillStyle = heroGrad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 77, 28, 0.55)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#FF7A52';
+  ctx.font = '700 22px "JetBrains Mono", "Consolas", monospace';
+  ctx.fillText(params.primaryMetricLabel.toLocaleUpperCase('tr-TR'), padX + 38, y + 58);
+
+  ctx.fillStyle = '#FFFFFF';
+  const valLen = params.primaryMetricValue.length;
+  const heroFontSize = valLen > 14 ? 54 : valLen > 9 ? 76 : isStory ? 112 : 92;
+  ctx.font = `800 ${heroFontSize}px "JetBrains Mono", "Consolas", monospace`;
+  ctx.fillText(
+    truncateToWidth(ctx, params.primaryMetricValue, width - padX * 2 - 76),
+    padX + 38,
+    y + (isStory ? 186 : 152)
+  );
+
+  y += heroH + (isStory ? 38 : 26);
+
+  // Seçilen Kişisel Metrikler Izgarası (2 sütun, en fazla 6 kutu)
+  const visibleMetrics = params.metrics.slice(0, 6);
+  if (visibleMetrics.length > 0) {
+    const gap = 24;
+    const cols = 2;
+    const cardW = (width - padX * 2 - gap) / cols;
+    const cardH = isStory ? 168 : 124;
+
+    visibleMetrics.forEach((m, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const cx = padX + col * (cardW + gap);
+      const cy = y + row * (cardH + gap);
+
+      drawRoundedRect(ctx, cx, cy, cardW, cardH, 22);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '700 20px "JetBrains Mono", "Consolas", monospace';
+      ctx.fillText(truncateToWidth(ctx, m.label.toLocaleUpperCase('tr-TR'), cardW - 52), cx + 28, cy + 44);
+
+      ctx.fillStyle = m.accent ?? '#F8FAFC';
+      ctx.font = `800 ${isStory ? 52 : 42}px "JetBrains Mono", "Consolas", monospace`;
+      ctx.fillText(
+        truncateToWidth(ctx, m.value, cardW - 52),
+        cx + 28,
+        cy + (isStory ? 120 : 94)
+      );
+    });
+
+    const totalRows = Math.ceil(visibleMetrics.length / cols);
+    y += totalRows * cardH + (totalRows - 1) * gap + (isStory ? 38 : 24);
+  }
+
+  // Nabız Bölgesi Çubuğu (varsa ve alt imzanın üstüne sığıyorsa)
+  if (params.hrZoneInfo && y + 120 < height - 150) {
+    drawRoundedRect(ctx, padX, y, width - padX * 2, 114, 20);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = '700 20px "JetBrains Mono", "Consolas", monospace';
+    ctx.fillText(`NABIZ BÖLGESİ · ${params.hrZoneInfo.label.toLocaleUpperCase('tr-TR')}`, padX + 28, y + 44);
+
+    ctx.fillStyle = params.hrZoneInfo.color;
+    ctx.font = '800 22px "JetBrains Mono", "Consolas", monospace';
+    const pctStr = `%${params.hrZoneInfo.pct} MAKS`;
+    const pctW = ctx.measureText(pctStr).width;
+    ctx.fillText(pctStr, width - padX - 28 - pctW, y + 44);
+
+    // 5 segmentli bölge göstergesi
+    const segGap = 10;
+    const totalBarW = width - padX * 2 - 56;
+    const segW = (totalBarW - segGap * 4) / 5;
+    const zoneColors = ['#38BDF8', '#22C55E', '#EAB308', '#F97316', '#EF4444'];
+    zoneColors.forEach((color, idx) => {
+      const sx = padX + 28 + idx * (segW + segGap);
+      drawRoundedRect(ctx, sx, y + 68, segW, 20, 10);
+      ctx.fillStyle = idx < params.hrZoneInfo!.zone ? color : 'rgba(255,255,255,0.12)';
+      ctx.fill();
+    });
+  }
+
+  const suffix = params.aspect === 'story' ? 'story' : 'post';
+  const filename = `hybrid-camp-${suffix}-${slugifyFilenamePart(params.title)}.png`;
+  return deliverCanvasPng(
+    canvas,
+    filename,
+    `HYBRID CAMP — ${params.title}`,
+    `${params.title} · ${params.primaryMetricValue}`
+  );
+}

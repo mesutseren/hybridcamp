@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { MOVEMENTS } from './data/movements';
 import { WORKOUTS } from './data/workouts';
 import { storageRepository } from './storage/repository';
@@ -7,6 +7,7 @@ import type {
   CustomWod,
   MobilityProgress,
   Movement,
+  PersonalBiometricEntry,
   PersonalRecord,
   ProgramProgress,
   TimerPresetPayload,
@@ -81,6 +82,10 @@ const LazyLogbookView = lazy(() =>
   import('./components/LogbookView').then((m) => ({ default: m.LogbookView }))
 );
 
+const LazySettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+
 function ViewLoadingFallback() {
   return (
     <div
@@ -123,6 +128,9 @@ export function App() {
   const [mobilityProgress, setMobilityProgress] = useState<MobilityProgress>(() =>
     storageRepository.getMobilityProgress()
   );
+  const [personalBiometrics, setPersonalBiometrics] = useState<PersonalBiometricEntry[]>(() =>
+    storageRepository.getPersonalBiometrics()
+  );
 
   const [timerPreset, setTimerPreset] = useState<TimerPresetPayload | null>(null);
   const [timerPresetKey, setTimerPresetKey] = useState<number>(0);
@@ -131,6 +139,61 @@ export function App() {
   const [inspectedMovement, setInspectedMovement] = useState<Movement | null>(null);
   const [swUpdateReg, setSwUpdateReg] = useState<ServiceWorkerRegistration | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
+
+  // Telefon geri tuşu (History API / popstate) için uygulama içi gezinme yığını
+  const tabHistoryRef = useRef<NavTab[]>(['workouts']);
+  const activeTabRef = useRef<NavTab>(activeTab);
+  const inspectedMovementRef = useRef<Movement | null>(inspectedMovement);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  useEffect(() => {
+    inspectedMovementRef.current = inspectedMovement;
+    if (inspectedMovement) {
+      window.history.pushState({ hcNav: true }, '');
+    }
+  }, [inspectedMovement]);
+
+  useEffect(() => {
+    window.history.replaceState({ hcRoot: true }, '');
+    const handlePopState = () => {
+      // 1) Alt bileşenlerde açık modal / detay / bottom sheet varsa önce onu kapat
+      const backEvent = new CustomEvent('hybridcamp-back', { cancelable: true });
+      window.dispatchEvent(backEvent);
+      if (backEvent.defaultPrevented) {
+        return;
+      }
+
+      // 2) Hareket detay modalı açıksa onu kapat
+      if (inspectedMovementRef.current) {
+        setInspectedMovement(null);
+        return;
+      }
+
+      // 3) Sekme geçmişinde bir üst sekmeye dön
+      if (tabHistoryRef.current.length > 1) {
+        tabHistoryRef.current.pop();
+        const prevTab = tabHistoryRef.current[tabHistoryRef.current.length - 1] ?? 'workouts';
+        setInitialMobilityRoutineId(null);
+        setActiveTab(prevTab);
+        window.scrollTo({ top: 0 });
+        return;
+      }
+
+      // 4) Ana sekme dışında kalındıysa önce WOD ana ekranına dön
+      if (activeTabRef.current !== 'workouts') {
+        tabHistoryRef.current = ['workouts'];
+        setInitialMobilityRoutineId(null);
+        setActiveTab('workouts');
+        window.scrollTo({ top: 0 });
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   // Yerleşik 40 hareket + Hoca Stüdyosu / CSV-JSON ile eklenen özel hareketler
   const allMovements = useMemo<Movement[]>(() => {
@@ -182,8 +245,18 @@ export function App() {
     };
   }, []);
 
+  const pushTabToHistory = (nextTab: NavTab) => {
+    const stack = tabHistoryRef.current;
+    if (stack[stack.length - 1] !== nextTab) {
+      stack.push(nextTab);
+      if (stack.length > 25) stack.shift();
+      window.history.pushState({ hcNav: true, tab: nextTab }, '');
+    }
+  };
+
   const handleChangeTab = (nextTab: NavTab) => {
     setInitialMobilityRoutineId(null);
+    pushTabToHistory(nextTab);
     setActiveTab(nextTab);
     window.scrollTo({ top: 0 });
   };
@@ -363,6 +436,7 @@ export function App() {
   const handleLaunchTimer = (payload: TimerPresetPayload) => {
     setTimerPreset({ ...payload });
     setTimerPresetKey((k) => k + 1);
+    pushTabToHistory('timer');
     setActiveTab('timer');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -370,8 +444,30 @@ export function App() {
   const handleLaunchMobility = (routineId?: string) => {
     setInitialMobilityRoutineId(routineId ?? null);
     setMobilityLaunchKey((k) => k + 1);
+    pushTabToHistory('mobility');
     setActiveTab('mobility');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSavePersonalBiometric = (entry: PersonalBiometricEntry) => {
+    setPersonalBiometrics((prev) => {
+      const next = [entry, ...prev];
+      storageRepository.savePersonalBiometrics(next);
+      return next;
+    });
+  };
+
+  const handleDeletePersonalBiometric = (id: string) => {
+    setPersonalBiometrics((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      storageRepository.savePersonalBiometrics(next);
+      return next;
+    });
+  };
+
+  const handleClearPersonalBiometrics = () => {
+    setPersonalBiometrics([]);
+    storageRepository.clearPersonalBiometrics();
   };
 
   const handleReloadFromStorage = () => {
@@ -406,6 +502,8 @@ export function App() {
         <MobileHeader
           preferences={preferences}
           onUpdatePreferences={handleUpdatePreferences}
+          activeTab={activeTab}
+          onOpenSettings={() => handleChangeTab('settings')}
         />
 
         <TopContextBar
@@ -565,6 +663,18 @@ export function App() {
                 onDeleteLog={handleDeleteLog}
                 onAddManualLog={handleSaveLog}
                 onImportComplete={handleReloadFromStorage}
+              />
+            )}
+
+            {activeTab === 'settings' && (
+              <LazySettingsView
+                preferences={preferences}
+                onUpdatePreferences={handleUpdatePreferences}
+                biometrics={personalBiometrics}
+                onSaveBiometric={handleSavePersonalBiometric}
+                onDeleteBiometric={handleDeletePersonalBiometric}
+                onClearBiometrics={handleClearPersonalBiometrics}
+                recentLogs={logs}
               />
             )}
           </Suspense>

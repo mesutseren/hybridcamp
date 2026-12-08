@@ -207,6 +207,22 @@ export interface CoachVideoOverride {
   updatedAt: string;
 }
 
+export interface PersonalBiometricEntry {
+  id: string;
+  date: string;
+  title: string;
+  durationMin?: number;
+  avgHr?: number;
+  maxHr?: number;
+  breathScore?: number; // 1-10 nefes / efor konforu
+  calories?: number;
+  distanceKm?: number;
+  scoreSummary?: string;
+  source: 'manual' | 'bluetooth_hr' | 'gpx_tcx_import';
+  deviceName?: string;
+  notes?: string;
+}
+
 export interface UserPreferences {
   level: Level;
   gender: GenderPreset;
@@ -216,6 +232,10 @@ export interface UserPreferences {
   ownedEquipment: EquipmentId[];
   /** Cloudflare R2 / CDN taban video URL'si (örn. https://medya.alanadin.com/videos) */
   mediaBaseUrl?: string;
+  /** İsteğe bağlı sporcu adı (yalnızca bu cihazda ve paylaşım kartında kullanılır) */
+  athleteName?: string;
+  /** Kişisel maksimum nabız referansı (HR bölgeleri için, varsayılan 190) */
+  maxHr?: number;
 }
 
 export interface TimerPresetPayload {

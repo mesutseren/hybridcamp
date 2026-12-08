@@ -14,6 +14,7 @@ import {
   Volume2,
   VolumeX,
   MoreHorizontal,
+  Settings,
   X,
 } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/brand';
@@ -29,7 +30,8 @@ export type NavTab =
   | 'builder'
   | 'studio'
   | 'tools'
-  | 'logbook';
+  | 'logbook'
+  | 'settings';
 
 interface NavigationProps {
   activeTab: NavTab;
@@ -56,13 +58,14 @@ const NAV_ITEMS: { id: NavTab; label: string; shortLabel: string; icon: React.Re
   { id: 'studio', label: 'Hoca Stüdyosu', shortLabel: 'Stüdyo', icon: <Clapperboard size={19} /> },
   { id: 'tools', label: '1RM · Plaka · Sözlük', shortLabel: 'Araçlar', icon: <Wrench size={19} /> },
   { id: 'logbook', label: 'Günlük & PR', shortLabel: 'Günlük', icon: <BookOpenCheck size={19} /> },
+  { id: 'settings', label: 'Ayarlar & Sensör', shortLabel: 'Ayarlar', icon: <Settings size={19} /> },
 ];
 
 const LEVELS: Level[] = ['beginner', 'intermediate', 'experienced', 'expert'];
 
 const MOBILE_PRIMARY_TAB_IDS: NavTab[] = ['workouts', 'programs', 'timer', 'movements'];
-const MOBILE_MORE_TAB_IDS: NavTab[] = ['mobility', 'builder', 'studio', 'tools', 'logbook'];
-const LEVEL_INDEPENDENT_TABS: NavTab[] = ['timer', 'mobility', 'studio', 'tools', 'logbook'];
+const MOBILE_MORE_TAB_IDS: NavTab[] = ['mobility', 'builder', 'studio', 'tools', 'logbook', 'settings'];
+const LEVEL_INDEPENDENT_TABS: NavTab[] = ['timer', 'mobility', 'studio', 'tools', 'logbook', 'settings'];
 
 export const Sidebar: React.FC<NavigationProps> = ({
   activeTab,
@@ -203,7 +206,9 @@ export const Sidebar: React.FC<NavigationProps> = ({
 export const MobileHeader: React.FC<{
   preferences: UserPreferences;
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
-}> = ({ preferences, onUpdatePreferences }) => (
+  activeTab?: NavTab;
+  onOpenSettings?: () => void;
+}> = ({ preferences, onUpdatePreferences, activeTab, onOpenSettings }) => (
   <header className="mobile-header">
     <div className="brand-lockup" style={{ padding: 0 }}>
       <img
@@ -258,6 +263,18 @@ export const MobileHeader: React.FC<{
       >
         {preferences.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
       </button>
+      {onOpenSettings && (
+        <button
+          type="button"
+          className={`icon-btn ${activeTab === 'settings' ? 'active' : ''}`}
+          onClick={onOpenSettings}
+          aria-label="Ayarlar ve kişisel sensör verileri"
+          aria-current={activeTab === 'settings' ? 'page' : undefined}
+          title="Ayarlar & Sensörlerim"
+        >
+          <Settings size={16} />
+        </button>
+      )}
     </div>
   </header>
 );
@@ -353,10 +370,17 @@ export const MobileBottomNav: React.FC<{
         setMoreOpen(false);
       }
     };
+    window.history.pushState({ hcNav: true }, '');
+    const handleBack = (event: Event) => {
+      event.preventDefault();
+      setMoreOpen(false);
+    };
     window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('hybridcamp-back', handleBack);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('hybridcamp-back', handleBack);
     };
   }, [moreOpen]);
 

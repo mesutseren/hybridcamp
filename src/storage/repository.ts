@@ -4,6 +4,7 @@ import type {
   EquipmentId,
   MobilityProgress,
   Movement,
+  PersonalBiometricEntry,
   PersonalRecord,
   PersonalRecordHistoryEntry,
   ProgramProgress,
@@ -27,6 +28,8 @@ const STORAGE_KEYS = {
   customMovements: 'wodforge_v1_custom_movements',
   programProgress: 'wodforge_v1_program_progress',
   mobilityProgress: 'wodforge_v1_mobility_progress',
+  /** Yalnızca sporcunun kendi cihazında tutulan kişisel sensör / biyometrik verileri */
+  personalBiometrics: 'wodforge_v1_personal_biometrics',
 } as const;
 
 const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -336,6 +339,30 @@ export const storageRepository = {
 
   saveMobilityProgress(progress: MobilityProgress): boolean {
     return safeWrite(STORAGE_KEYS.mobilityProgress, progress);
+  },
+
+  /** Yalnızca bu cihazda saklanan kişisel akıllı saat / göğüs kemeri ölçümleri (sunucuya veya antrenöre gönderilmez) */
+  getPersonalBiometrics(): PersonalBiometricEntry[] {
+    const raw = safeRead<unknown>(STORAGE_KEYS.personalBiometrics, []);
+    if (!Array.isArray(raw)) return [];
+    const out: PersonalBiometricEntry[] = [];
+    for (const item of raw) {
+      if (!isPlainObject(item)) continue;
+      if (typeof item.id !== 'string' || typeof item.date !== 'string' || typeof item.title !== 'string') {
+        continue;
+      }
+      const clean = sanitizePlainObject(item) as unknown as PersonalBiometricEntry;
+      out.push(clean);
+    }
+    return out;
+  },
+
+  savePersonalBiometrics(entries: PersonalBiometricEntry[]): boolean {
+    return safeWrite(STORAGE_KEYS.personalBiometrics, entries.slice(0, 300));
+  },
+
+  clearPersonalBiometrics(): boolean {
+    return safeWrite(STORAGE_KEYS.personalBiometrics, []);
   },
 
   exportAllData(): string {

@@ -133,6 +133,20 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
     onCompleteRef.current = onCompleteRoutine;
   }, [onCompleteRoutine]);
 
+  // Telefon geri tuşu ile aktif mobilite oynatıcısından kütüphane listesine çık
+  useEffect(() => {
+    if (!activeRoutineId) return;
+    window.history.pushState({ hcNav: true }, '');
+    const handleBack = (event: Event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      setActiveRoutineId(null);
+      setPlayer((prev) => ({ ...prev, phase: 'idle', isRunning: false }));
+    };
+    window.addEventListener('hybridcamp-back', handleBack);
+    return () => window.removeEventListener('hybridcamp-back', handleBack);
+  }, [activeRoutineId]);
+
   const completedThisRunRef = useRef(false);
   const phaseEndAtMsRef = useRef<number>(0);
   const pausedRemainingMsRef = useRef<number>(0);
