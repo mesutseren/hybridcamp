@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build --outDir .hybrid-camp.local/source-check && node pages-demo/stage.mjs",
+    "build:source": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },

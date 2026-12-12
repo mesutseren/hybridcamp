@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="tr" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#151311" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta
+      name="description"
+      content="HYBRID CAMP — Başlangıçtan uzmana 4 seviyeli fonksiyonel antrenman (WOD) programları, animasyonlu hareket kütüphanesi, rehberli mobilite ve esneme akışları, akıllı Box zamanlayıcısı, 1RM ve bar plaka hesaplayıcı."
+    />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <title>HYBRID CAMP — Fonksiyonel Antrenman, Kuvvet & Kondisyon Rehberi</title>
+    <style>#salon-join-load-error button{color:#21120c;background:#ff683c;border:1px solid #ff683c}#salon-join-load-error button:focus-visible{outline-offset:2px;outline:2px solid #ff683c}</style>
+    <script>
+      (() => {
+        const isSalonLink = () => window.location.hash.startsWith('#grup=');
+        if (!isSalonLink()) return;
+
+        let root;
+        let fallback;
+        let moduleFailed = false;
+        let reloading = false;
+
+        function showFallback() {
+          if (!root || !fallback || !fallback.hidden || root.hasChildNodes() || !isSalonLink() ||
+            (!moduleFailed && navigator.onLine)) return;
+          fallback.hidden = false;
+
+          const observer = new MutationObserver(() => {
+            if (root.hasChildNodes()) {
+              fallback.hidden = true;
+              observer.disconnect();
+            }
+          });
+          observer.observe(root, { childList: true });
+        }
+
+        function retry() {
+          if (reloading || fallback.hidden || root.hasChildNodes() || !isSalonLink()) return;
+          reloading = true;
+          window.location.reload();
+        }
+
+        document.addEventListener('error', (event) => {
+          const script = event.target;
+          if (script instanceof HTMLScriptElement && script.type === 'module' && script.src) {
+            moduleFailed = true;
+            showFallback();
+          }
+        }, true);
+
+        document.addEventListener('DOMContentLoaded', () => {
+          root = document.getElementById('root');
+          fallback = document.getElementById('salon-join-load-error');
+          fallback.querySelector('button').addEventListener('click', retry);
+          window.addEventListener('online', () => window.requestAnimationFrame(retry));
+          if (moduleFailed) showFallback();
+        }, { once: true });
+
+        window.addEventListener('load', () => window.requestAnimationFrame(showFallback), { once: true });
+      })();
+    </script>
+    <script type="module" crossorigin src="./assets/index-Dj3rERlS.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-BLXQ4ufn.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-react-D0RUMPTR.js">
+    <link rel="modulepreload" crossorigin href="./assets/movement-catalog-LQKfMTRB.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-icons-BMZ9bYeX.js">
+    <link rel="modulepreload" crossorigin href="./assets/wod-catalog-D0R3TAu5.js">
+    <link rel="modulepreload" crossorigin href="./assets/technique-data-C7qol92t.js">
+    <link rel="modulepreload" crossorigin href="./assets/performanceSets-Ddwr7Qz7.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-CTSovZ_1.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <section id="salon-join-load-error" aria-labelledby="salon-join-load-title" hidden
+      style="max-width: 36rem; margin: 3rem auto; padding: 1.5rem; color-scheme: dark; background: #1d1a18; color: #fff; font: 1rem/1.5 system-ui, sans-serif;">
+      <h1 id="salon-join-load-title">Grup bağlantısı açılamadı</h1>
+      <p>İnternet bağlantını kontrol edip tekrar dene.</p>
+      <button type="button">Tekrar dene</button>
+    </section>
+  </body>
+</html>
