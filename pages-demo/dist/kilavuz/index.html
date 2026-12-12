@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="tr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hybrid Camp · Kullanım kılavuzu</title>
+<meta name="theme-color" content="#171412"><link rel="icon" href="../icon-192.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#171412;color:#fffaf0;font:16px/1.6 system-ui,sans-serif}
+.wrap{max-width:1100px;margin:auto;padding:0 28px}
+header,.brand,.actions,nav,footer{display:flex;align-items:center;gap:16px;justify-content:space-between}
+header{padding:18px 0;border-bottom:1px solid #463932}
+.brand{font-weight:900;letter-spacing:.05em;gap:12px}
+.brand img{width:54px;height:54px;border-radius:50%}
+.brand small{display:block;font-size:.76rem;font-weight:500;letter-spacing:0;color:#d7c6b5}
+a,button,select{color:inherit;font:inherit;cursor:pointer}
+a{text-underline-offset:4px}
+button,select,nav a{border:1px solid #63544b;border-radius:10px;background:#251f1b;font-weight:650;font-size:.92rem;padding:10px 14px;min-height:44px}
+select{max-width:100%;min-width:0}
+nav a{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.next{color:#21130d;background:#ff7749;border-color:#ff7749}
+:focus-visible{outline:3px solid #ecb312;outline-offset:4px}
+article{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.85fr);align-items:center;gap:clamp(30px,6vw,96px);padding:28px 0}
+.topic{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.number{font:bold 15px ui-monospace,monospace;color:#ff926e;letter-spacing:.08em}
+.track{display:flex;gap:4px;margin:20px 0 30px}
+.track span{flex:1;height:4px;border-radius:2px;background:#463932}
+.track .done{background:#ff7749}
+h1{font-size:clamp(2rem,4vw,3.35rem);line-height:1.06;letter-spacing:-.043em;margin:0 0 24px;text-wrap:balance}
+p{color:#e0d6ce;margin:0 0 16px}
+b{color:#fff;font-weight:700}
+aside{background:#28221d;border-left:3px solid #eab308;padding:13px 18px;font-size:.93rem;color:#f6e8d4;border-radius:0 12px 12px 0;margin:22px 0}
+i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.red{background:#ff4844}.gold{background:#eab308}.green{background:#22c55e}
+figure{margin:0;justify-self:center;min-width:0;text-align:center}
+figure img{display:block;width:clamp(246px,36vh,348px);height:auto;max-width:100%;border:1px solid #65534b;box-shadow:0 18px 56px #0005;border-radius:22px}
+figcaption,footer{font-size:.8rem;color:#c0b1a5;margin:8px 0}
+footer{padding:18px 0;border-top:1px solid #463932}
+[hidden]{display:none!important}
+@media(max-width:760px){
+.wrap{padding:0 16px}header{padding:12px 0}.brand img{width:38px;height:38px}.brand{font-size:.87rem;gap:8px}header a{font-size:.82rem}.actions button{display:none}
+article{grid-template-columns:100%;gap:20px;padding:18px 0}.track{margin:14px 0 20px}p{font-size:.96rem;margin:0 0 12px}h1{margin:0 0 16px}aside{margin:16px 0}nav{gap:8px}nav a{padding:9px 12px;font-size:.85rem}figure img{width:min(100%,360px)}footer{flex-wrap:wrap}
+}
+@media print{
+@page{size:A4;margin:16mm}
+body{background:white;color:#221d1a}.wrap{padding:0}
+header,footer,nav,select,.track,figcaption{display:none}
+article,article[hidden]{display:grid!important;grid-template-columns:1fr 70mm;gap:10mm;break-after:page;min-height:230mm}
+article:last-child{break-after:auto}figure img{width:67mm;box-shadow:none}
+h1{font-size:25pt;margin-top:8mm}b,p,aside,.number{color:#221d1a}
+.number:before{content:"HYBRID CAMP   /   "}aside{background:#faf4e5}*{print-color-adjust:exact}
+}
+</style></head>
+<body><div class="wrap">
+<header><div class="brand"><img alt="" src="../icon-192.png"><div>HYBRID CAMP<small>Kullanım kılavuzu</small></div></div>
+<div class="actions"><button type="button" onclick="window.print()">Yazdır / PDF</button><a href="../">Uygulamaya dön</a></div></header>
+<main>
+<article id="adim-1" >
+<section>
+<div class="topic"><span class="number">01 / 10</span>
+<select aria-label="Kılavuz bölümünü seç"><option value="1" selected>Seviye ve WOD</option><option value="2">Hareket arama</option><option value="3">Teknik kart</option><option value="4">Programa başlama</option><option value="5">İnternetsiz kullanım</option><option value="6">Sayaç ve dinlenme</option><option value="7">Sonuç kaydı</option><option value="8">Kısayollar</option><option value="9">Özel WOD</option><option value="10">Günlük ve yedek</option></select></div>
+<div class="track" aria-hidden="true"><span class="done"></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+<h1 tabindex="-1">İlk antrenmanını seç</h1>
+<p>Alt menüdeki <b>WOD</b> bölümünü aç. Üst sıradan Başlangıç, Orta, Tecrübeli veya Uzman seviyesini seç.</p><p><b>Seviyeme özel</b> ile listeyi daralt. Süren kısıtlıysa <b>En fazla süre</b> alanına dakikayı yaz. Bir WOD’un adına dokunarak hareketleri ve dinlenme sürelerini incele.</p>
+<aside>Bu demoda 35 hazır WOD, 15 program ve 117 hareket var. Hesap, hoca ataması ve QR ile ortak sayaç sunuculu sürümde çalışır.</aside>
+<nav aria-label="Adımlar"><a href="../">← Uygulama</a><a class="next" href="#adim-2">Sonraki →</a></nav>
+</section>
+<figure><a href="./01-wod.png" target="_blank" rel="noopener" aria-label="Ekranı tam boy aç"><img src="./01-wod.png" width="390" height="844" alt="Başlangıç seviyesi seçili antrenman kataloğu ve Fran kartı"></a>
+<figcaption>Seviye ve WOD · Büyütmek için görsele dokun</figcaption></figure>
+</article>
+
+<article id="adim-2" hidden>
+<section>
+<div class="topic"><span class="number">02 / 10</span>
+<select aria-label="Kılavuz bölümünü seç"><option value="1">Seviye ve WOD</option><option value="2" selected>Hareket arama</option><option value="3">Teknik kart</option><option value="4">Programa başlama</option><option value="5">İnternetsiz kullanım</option><option value="6">Sayaç ve dinlenme</option><option value="7">Sonuç kaydı</option><option value="8">Kısayollar</option><option value="9">Özel WOD</option><option value="10">Günlük ve yedek</option></select></div>
+<div class="track" aria-hidden="true"><span class="done"></span><span class="done"></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+<h1 tabindex="-1">Hareketi adıyla bul</h1>
+<p>Alt menüden <b>Hareket</b> bölümüne geç. Arama kutusuna Türkçe veya İngilizce bir hareket adı yaz. Örnekte <b>Air Squat</b> aranıyor.</p><p>Sonuç kartında seviyene uygun varyasyonu ve önerilen tekrarı görürsün. Kartın adına dokunarak tekniği aç. Sık kullandığın hareketleri yıldızla işaretle.</p>
+<aside>Bir hareketin adını bilmiyorsan Kas haritasıyla filtrele bölümünü aç ve aradığın bölgeyi seç.</aside>
+<nav aria-label="Adımlar"><a href="#adim-1">← Önceki</a><a class="next" href="#adim-3">Sonraki →</a></nav>
+</section>
+<figure><a href="./02-arama.png" target="_blank" rel="noopener" aria-label="Ekranı tam boy aç"><img src="./02-arama.png" width="390" height="844" alt="Air Squat arama sonucu ve favori yıldızı"></a>
+<figcaption>Hareket arama · Büyütmek için görsele dokun</figcaption></figure>
+</article>
+
+<article id="adim-3" hidden>
+<section>
+<div class="topic"><span class="number">03 / 10</span>
+<select aria-label="Kılavuz bölümünü seç"><option value="1">Seviye ve WOD</option><option value="2">Hareket arama</option><option value="3" selected>Teknik kart</option><option value="4">Programa başlama</option><option value="5">İnternetsiz kullanım</option><option value="6">Sayaç ve dinlenme</option><option value="7">Sonuç kaydı</option><option value="8">Kısayollar</option><option value="9">Özel WOD</option><option value="10">Günlük ve yedek</option></select></div>
+<div class="track" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+<h1 tabindex="-1">Üç aşamayı incele</h1>
+<p><b>Oynat</b> ile hareketi izle. <b>0.5x Yavaş</b> ile yavaşlat. Aşamaları tek tek görmek için 1, 2 ve 3 numaralı çizimlere dokun.</p><p><b>Yandan, Önden, Arkadan</b> seçenekleriyle bakış açısını değiştir. Aşağıda doğru ve hatalı uygulamanın açıklamalarını karşılaştır.</p>
+<aside><i class='red'></i>Ana kas &nbsp; <i class='gold'></i>Yardımcı kas &nbsp; <i class='green'></i>Diğer aktif kas<br>Çizimler temsilidir. Örnek videolar hoca onayı taşımaz.</aside>
+<nav aria-label="Adımlar"><a href="#adim-2">← Önceki</a><a class="next" href="#adim-4">Sonraki →</a></nav>
+</section>
+<figure><a href="./03-teknik.png" target="_blank" rel="noopener" aria-label="Ekranı tam boy aç"><img src="./03-teknik.png" width="390" height="844" alt="Air Squat hareketinin üç aşaması, açılar ve kasların renkleri"></a>
+<figcaption>Teknik kart · Büyütmek için görsele dokun</figcaption></figure>
+</article>
+
+<article id="adim-4" hidden>
+<section>
+<div class="topic"><span class="number">04 / 10</span>
+<select aria-label="Kılavuz bölümünü seç"><option value="1">Seviye ve WOD</option><option value="2">Hareket arama</option><option value="3">Teknik kart</option><option value="4" selected>Programa başlama</option><option value="5">İnternetsiz kullanım</option><option value="6">Sayaç ve dinlenme</option><option value="7">Sonuç kaydı</option><option value="8">Kısayollar</option><option value="9">Özel WOD</option><option value="10">Günlük ve yedek</option></select></div>
+<div class="track" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+<h1 tabindex="-1">Programı telefona kaydet</h1>
+<p>İnternet bağlantın varken <b>Program</b> sekmesine geç. <b>Program seç</b> listesinden istediğin planı aç. Örnekte dört haftalık ev programı seçildi.</p><p>Program adını, haftada kaç gün çalışacağını ve ekipmanı kontrol et. <b>Telefona Kaydet</b> düğmesine dokun ve sayfayı açık tut.</p>
+<aside>İlerlemeyi Sıfırla seçeneği gün işaretlerini temizler. Telefona kaydetmek için yalnızca turuncu düğmeyi kullan.</aside>
+<nav aria-label="Adımlar"><a href="#adim-3">← Önceki</a><a class="next" href="#adim-5">Sonraki →</a></nav>
+</section>
+<figure><a href="./04-program.png" target="_blank" rel="noopener" aria-label="Ekranı tam boy aç"><img src="./04-program.png" width="390" height="844" alt="Ev programı ve turuncu Telefona Kaydet düğmesi"></a>
+<figcaption>Programa başlama · Büyütmek için görsele dokun</figcaption></figure>
+</article>
+
+<article id="adim-5" hidden>
+<section>
+<div class="topic"><span class="number">05 / 10</span>
+<select aria-label="Kılavuz bölümünü seç"><option value="1">Seviye ve WOD</option><option value="2">Hareket arama</option><option value="3">Teknik kart</option><option value="4">Programa başlama</option><option value="5" selected>İnternetsiz kullanım</option><option value="6">Sayaç ve dinlenme</option><option value="7">Sonuç kaydı</option><option value="8">Kısayollar</option><option value="9">Özel WOD</option><option value="10">Günlük ve yedek</option></select></div>
+<div class="track" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span></span><span></span><span></span><span></span><span></span></div>
+<h1 tabindex="-1">Hazır olduğunu doğrula</h1>
+<p>Yeşil <b>Çevrimdışı Hazır</b> etiketini görmeden interneti kapatma. Kayıt başarısız olursa bağlantını ve boş alanı kontrol edip yeniden dene.</p><p>Salonda aynı cihaz ve tarayıcıdan uygulamayı aç. Kaydettiğin programı tekrar seç. Haftaya, ardından günün antrenmanına git.</p>
+<aside>Takvim, talimatlar ve çizimler kayıtla birlikte gelir. Programı kaydetmek videoları indirmez. Tarayıcı verilerini silmek kayıtlarını kaldırabilir.</aside>
+<nav aria-label="Adımlar"><a href="#adim-4">← Önceki</a><a class="next" href="#adim-6">Sonraki →</a></nav>
+</section>
+<figure><a href="./05-hazir.png" target="_blank" rel="noopener" aria-label="Ekranı tam boy aç"><img src="./05-hazir.png" width="390" height="844" alt="Yeşil Çevrimdışı Hazır etiketi ve hafta seçimi"></a>
+<figcaption>İnternetsiz kullanım · Büyütmek için görsele dokun</figcaption></figure>
+</article>
+
+<article id="adim-6" hidden>
+<section>
+<div class="topic"><span class="number">06 / 10</span>
+<select aria-label="Kılavuz bölümünü seç"><option value="1">Seviye ve WOD</option><option value="2">Hareket arama</option><option value="3">Teknik kart</option><option value="4">Programa başlama</option><option value="5">İnternetsiz kullanım</option><option value="6" selected>Sayaç ve dinlenme</option><option value="7">Sonuç kaydı</option><option value="8">Kısayollar</option><option value="9">Özel WOD</option><option value="10">Günlük ve yedek</option></select></div>
+<div class="track" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span></span><span></span><span></span><span></span></div>
+<h1 tabindex="-1">Setleri sırayla takip et</h1>
+<p>Gün kartında <b>Günün Antrenmanını Zamanlayıcıda Başlat</b> seçeneğine dokun. Hareket sırasını kontrol edip <b>Başlat</b> düğmesine bas.</p><p>Kuvvet çalışmasında yaptığın tekrarı ve kullandığın ağırlığı gir. <b>Seti Bitir</b> ile dinlenmeye geç. Gerektiğinde <b>+15 sn</b> ile molayı uzat.</p>
+<aside>Ekrandaki hedefler seçtiğin programın örneğidir. Kayıt sırasında kendi yaptığın değerleri kullan.</aside>
+<nav aria-label="Adımlar"><a href="#adim-5">← Önceki</a><a class="next" href="#adim-7">Sonraki →</a></nav>
+</section>
+<figure><a href="./06-sayac.png" target="_blank" rel="noopener" aria-label="Ekranı tam boy aç"><img src="./06-sayac.png" width="390" height="844" alt="Goblet Squat için set, yük ve mola bilgilerinin olduğu sayaç"></a>
+<figcaption>Sayaç ve dinlenme · Büyütmek için görsele dokun</figcaption></figure>
+</article>
+
+<article id="adim-7" hidden>
+<section>
+<div class="topic"><span class="number">07 / 10</span>
+<select aria-label="Kılavuz bölümünü seç"><option value="1">Seviye ve WOD</option><option value="2">Hareket arama</option><option value="3">Teknik kart</option><option value="4">Programa başlama</option><option value="5">İnternetsiz kullanım</option><option value="6">Sayaç ve dinlenme</option><option value="7" selected>Sonuç kaydı</option><option value="8">Kısayollar</option><option value="9">Özel WOD</option><option value="10">Günlük ve yedek</option></select></div>
+<div class="track" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span></span><span></span><span></span></div>
+<h1 tabindex="-1">Yaptığın çalışmayı kaydet</h1>
+<p>Seansın sonunda setleri kontrol et. Eforunu <b>RPE</b> alanında 1 ile 10 arasında değerlendir. Hedefi aynen uyguladıysan <b>Rx</b>, uyarladıysan <b>Scaled</b> seç.</p><p>İstersen not ekle. <b>Bu Sonucu Günlüğe Kaydet</b> düğmesine dokun. Örnekte yalnızca ilk set tamamlandığı için tek set girildi.</p>
+<aside>Demo sonuçları cihazında kalır. Hocaya gönderim ve diğer cihazlarla eşitleme bu adreste kapalıdır.</aside>
+<nav aria-label="Adımlar"><a href="#adim-6">← Önceki</a><a class="next" href="#adim-8">Sonraki →</a></nav>
+</section>
+<figure><a href="./09-sonuc.png" target="_blank" rel="noopener" aria-label="Ekranı tam boy aç"><img src="./09-sonuc.png" width="390" height="844" alt="Örnek tekrar, efor ve not ile günlüğe kaydetme formu"></a>
+<figcaption>Sonuç kaydı · Büyütmek için görsele dokun</figcaption></figure>
+</article>
+
+<article id="adim-8" hidden>
+<section>
+<div class="topic"><span class="number">08 / 10</span>
+<select aria-label="Kılavuz bölümünü seç"><option value="1">Seviye ve WOD</option><option value="2">Hareket arama</option><option value="3">Teknik kart</option><option value="4">Programa başlama</option><option value="5">İnternetsiz kullanım</option><option value="6">Sayaç ve dinlenme</option><option value="7">Sonuç kaydı</option><option value="8" selected>Kısayollar</option><option value="9">Özel WOD</option><option value="10">Günlük ve yedek</option></select></div>
+<div class="track" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span></span><span></span></div>
+<h1 tabindex="-1">Diğer bölümlere ulaş</h1>
+<p>Telefonda sağ alttan <b>Daha Fazla</b> seçeneğine dokun. <b>Günlük &amp; PR</b> ile geçmişe, <b>Mobilite &amp; Esneme</b> ile hareket akışlarına ulaş.</p><p><b>Ayarlar &amp; Sensör</b> bölümünde ekipmanını seç. WOD ekranında <b>Ekipmanıma Uygun</b> filtresini kullan.</p>
+<aside>Bilgisayarda aynı bölümlere sol menüden ulaşabilirsin. Kişisel deneme için gerçek kimlik veya sağlık bilgisi girmen gerekmez.</aside>
+<nav aria-label="Adımlar"><a href="#adim-7">← Önceki</a><a class="next" href="#adim-9">Sonraki →</a></nav>
+</section>
+<figure><a href="./07-menu.png" target="_blank" rel="noopener" aria-label="Ekranı tam boy aç"><img src="./07-menu.png" width="390" height="844" alt="Mobil alt menü ve Diğer Bölümler seçenekleri"></a>
+<figcaption>Kısayollar · Büyütmek için görsele dokun</figcaption></figure>
+</article>
+
+<article id="adim-9" hidden>
+<section>
+<div class="topic"><span class="number">09 / 10</span>
+<select aria-label="Kılavuz bölümünü seç"><option value="1">Seviye ve WOD</option><option value="2">Hareket arama</option><option value="3">Teknik kart</option><option value="4">Programa başlama</option><option value="5">İnternetsiz kullanım</option><option value="6">Sayaç ve dinlenme</option><option value="7">Sonuç kaydı</option><option value="8">Kısayollar</option><option value="9" selected>Özel WOD</option><option value="10">Günlük ve yedek</option></select></div>
+<div class="track" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span></span></div>
+<h1 tabindex="-1">Kale Turu’nu oluştur</h1>
+<p><b>Daha Fazla → WOD Oluştur</b> yolunu izle. Kendi WOD’unu yaz bölümünde bir ad, hedef seviye ve format seç.</p><p>Örnekte <b>EMOM</b> ve 15 dakika seçildi. Bu, 15 tane 60 saniyelik aralık demektir. <b>Hareket Ekle</b> ile listeyi düzenle ve her satırda tekrar veya mesafeyi doldur.</p>
+<aside>WOD’u Kaydet düğmesine dokun. Oluşturduğun antrenmanı kayıtlı listeden Başlat ile açabilirsin.</aside>
+<nav aria-label="Adımlar"><a href="#adim-8">← Önceki</a><a class="next" href="#adim-10">Sonraki →</a></nav>
+</section>
+<figure><a href="./10-olustur.png" target="_blank" rel="noopener" aria-label="Ekranı tam boy aç"><img src="./10-olustur.png" width="390" height="844" alt="Kale Turu adında 15 dakikalık EMOM oluşturma ekranı"></a>
+<figcaption>Özel WOD · Büyütmek için görsele dokun</figcaption></figure>
+</article>
+
+<article id="adim-10" hidden>
+<section>
+<div class="topic"><span class="number">10 / 10</span>
+<select aria-label="Kılavuz bölümünü seç"><option value="1">Seviye ve WOD</option><option value="2">Hareket arama</option><option value="3">Teknik kart</option><option value="4">Programa başlama</option><option value="5">İnternetsiz kullanım</option><option value="6">Sayaç ve dinlenme</option><option value="7">Sonuç kaydı</option><option value="8">Kısayollar</option><option value="9">Özel WOD</option><option value="10" selected>Günlük ve yedek</option></select></div>
+<div class="track" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span></div>
+<h1 tabindex="-1">Gelişimini izle, yedek al</h1>
+<p><b>Daha Fazla → Günlük &amp; PR</b> bölümünü aç. <b>Gelişim</b> ile performansını, <b>Günlük ve 1RM</b> ile kayıtlarını, <b>Program raporları</b> ile ilerlemeni incele.</p><p><b>Yedekleme ve geri yükleme → Yedek İndir (JSON)</b> ile bir kopya sakla. Geri almak için <b>Yedek Yükle</b> ile dosyayı seç ve değişecek bölümleri incele.</p>
+<aside>Yedek şifresizdir. Başkalarıyla paylaşma. Önce güncel kayıtlarını yedekle. İndirilen videolar ve kişisel plan dosyaya dahil olmaz.</aside>
+<nav aria-label="Adımlar"><a href="#adim-9">← Önceki</a><a class="next" href="#adim-1">Başa dön ↑</a></nav>
+</section>
+<figure><a href="./08-yedek.png" target="_blank" rel="noopener" aria-label="Ekranı tam boy aç"><img src="./08-yedek.png" width="390" height="844" alt="Günlük raporları, JSON yedeği indirme ve yükleme seçenekleri"></a>
+<figcaption>Günlük ve yedek · Büyütmek için görsele dokun</figcaption></figure>
+</article>
+</main>
+<footer><span>Çanakkale Training Club · Sporcu demosu</span><a href="../">Hybrid Camp’i aç ↗</a></footer>
+</div>
+<script>
+const pages = Array.from(document.querySelectorAll('article'));
+function show(focus) {
+  const current = pages.find(el => '#' + el.id === location.hash) || pages[0];
+  for (const page of pages) page.hidden = page !== current;
+  current.querySelector('select').value = String(pages.indexOf(current) + 1);
+  document.title = current.querySelector('h1').textContent + ' · Hybrid Camp Kılavuzu';
+  if (focus) current.querySelector('h1').focus({preventScroll:true});
+  window.scrollTo(0,0);
+}
+document.addEventListener('change', event => {
+  if (event.target.matches('select')) location.hash = 'adim-' + event.target.value;
+});
+window.addEventListener('hashchange', () => show(true));
+show(false);
+</script></body></html>
