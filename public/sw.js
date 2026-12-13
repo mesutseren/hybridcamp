@@ -31,6 +31,51 @@ self.addEventListener('install', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
+  }
+
+  if (event.data && event.data.type === 'PRECACHE_ALL') {
+    const replyPort = event.ports && event.ports[0];
+    event.waitUntil(
+      (async () => {
+        let cachedCount = 0;
+        let total = APP_SHELL.length;
+        try {
+          let files = [...APP_SHELL];
+          try {
+            const manifestRes = await fetch('./precache-manifest.json', { cache: 'no-store' });
+            if (manifestRes && manifestRes.ok) {
+              const data = await manifestRes.json();
+              if (data && Array.isArray(data.files) && data.files.length > 0) {
+                files = data.files;
+              }
+            }
+          } catch {
+            // Manifest yoksa APP_SHELL üzerinden devam et
+          }
+          total = files.length;
+          const cache = await caches.open(CACHE_NAME);
+          for (const fileUrl of files) {
+            try {
+              const res = await fetch(fileUrl, { cache: 'no-cache' });
+              if (isCacheableResponse(res)) {
+                await cache.put(fileUrl, res);
+                cachedCount += 1;
+              }
+            } catch {
+              // Tek dosya başarısız olursa diğer dosyalar devam etsin
+            }
+          }
+          if (replyPort) {
+            replyPort.postMessage({ type: 'PRECACHE_RESULT', ok: cachedCount > 0, cachedCount, total });
+          }
+        } catch {
+          if (replyPort) {
+            replyPort.postMessage({ type: 'PRECACHE_RESULT', ok: false, cachedCount, total });
+          }
+        }
+      })()
+    );
   }
 });
 
@@ -39,7 +84,11 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith('hybrid-camp-') && k !== CACHE_NAME)
+            .map((k) => caches.delete(k))
+        )
       )
       .then(() => self.clients.claim())
   );

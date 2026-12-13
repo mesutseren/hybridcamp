@@ -11,12 +11,64 @@
  */
 
 export type ResolvedMediaKind = 'youtube' | 'cloudflare_stream' | 'video_file';
+export type VideoSourceOrigin = 'drawing' | 'sample_demo' | 'coach_approved';
 
 export interface ResolvedVideoSource {
   kind: ResolvedMediaKind;
   src: string;
   isAutoFromBaseUrl: boolean;
   providerLabel: string;
+  sourceOrigin: Exclude<VideoSourceOrigin, 'drawing'>;
+}
+
+/** Deneme amaçlı yerleşik yerel MP4 dosyaları (hoca onaylı çekim gelene kadar örnek video sayılır) */
+export const SAMPLE_LOCAL_MP4_URLS: Record<string, string> = {
+  thruster: './videos/thruster.mp4',
+  'power-snatch': './videos/snatch.mp4',
+  'hang-power-clean': './videos/hang_squat_clean.mp4',
+};
+
+/**
+ * Bir hareketin video kaynağını 3 net sınıfa ayırır:
+ * - 'drawing': Yalnızca temsili SVG çizim
+ * - 'sample_demo': Tohumlanmış örnek YouTube demosu veya yerleşik deneme MP4
+ * - 'coach_approved': Hocanın kendi eklediği / onayladığı video veya R2/CDN eşleşmesi
+ */
+export function classifyMovementVideoOrigin(params: {
+  movementId?: string;
+  overrideUrl?: string;
+  overrideCoachNote?: string;
+  defaultMediaUrl?: string;
+  mediaBaseUrl?: string;
+}): VideoSourceOrigin {
+  const overrideTrimmed = params.overrideUrl?.trim() || '';
+  const defaultTrimmed = params.defaultMediaUrl?.trim() || '';
+  const effectiveUrl = overrideTrimmed || defaultTrimmed;
+  const baseUrl = normalizeBaseUrl(params.mediaBaseUrl || ENV_MEDIA_BASE_URL);
+
+  if (!effectiveUrl) {
+    return baseUrl && params.movementId ? 'coach_approved' : 'drawing';
+  }
+  if (!isSafeVideoUrl(effectiveUrl)) {
+    return baseUrl && params.movementId ? 'coach_approved' : 'drawing';
+  }
+
+  // Override yoksa ve yalnızca yerleşik deneme MP4'ü kullanılıyorsa örnek videodur
+  if (!overrideTrimmed && params.movementId && SAMPLE_LOCAL_MP4_URLS[params.movementId] === defaultTrimmed) {
+    return 'sample_demo';
+  }
+
+  // Tohumlanmış örnek YouTube URL'leri veya örnek demo notu taşıyan kayıtlar hoca onaylı sayılmaz
+  const sampleYt = params.movementId ? SAMPLE_YOUTUBE_DEMOS[params.movementId]?.videoUrl : undefined;
+  if (
+    (sampleYt && effectiveUrl === sampleYt) ||
+    Object.values(SAMPLE_YOUTUBE_DEMOS).some((d) => d.videoUrl === effectiveUrl) ||
+    (params.overrideCoachNote && params.overrideCoachNote.trim().startsWith('Örnek YouTube Demo'))
+  ) {
+    return 'sample_demo';
+  }
+
+  return 'coach_approved';
 }
 
 /** .env üzerinden varsayılan R2/CDN taban adresi tanımlanabilir */
@@ -131,6 +183,7 @@ export function parseCloudflareStreamEmbedUrl(url: string): string | null {
 export function resolveMovementVideoSource(params: {
   movementId?: string;
   overrideUrl?: string;
+  overrideCoachNote?: string;
   defaultMediaUrl?: string;
   mediaBaseUrl?: string;
 }): ResolvedVideoSource | null {
@@ -143,6 +196,9 @@ export function resolveMovementVideoSource(params: {
   if (!candidate || !isSafeVideoUrl(candidate)) return null;
 
   const isAutoFromBaseUrl = !explicitUrl && Boolean(baseUrl);
+  const origin = classifyMovementVideoOrigin(params);
+  const sourceOrigin: Exclude<VideoSourceOrigin, 'drawing'> =
+    origin === 'sample_demo' ? 'sample_demo' : 'coach_approved';
 
   const yt = parseYouTubeEmbedUrl(candidate);
   if (yt) {
@@ -150,7 +206,8 @@ export function resolveMovementVideoSource(params: {
       kind: 'youtube',
       src: yt,
       isAutoFromBaseUrl,
-      providerLabel: 'YouTube',
+      providerLabel: sourceOrigin === 'sample_demo' ? 'Örnek Video (YouTube)' : 'Hoca Onaylı (YouTube)',
+      sourceOrigin,
     };
   }
 
@@ -160,7 +217,8 @@ export function resolveMovementVideoSource(params: {
       kind: 'cloudflare_stream',
       src: cfStream,
       isAutoFromBaseUrl,
-      providerLabel: 'Cloudflare Stream',
+      providerLabel: 'Hoca Onaylı (Cloudflare Stream)',
+      sourceOrigin,
     };
   }
 
@@ -170,10 +228,13 @@ export function resolveMovementVideoSource(params: {
     src: candidate,
     isAutoFromBaseUrl,
     providerLabel: isHls
-      ? 'HLS Akışı'
+      ? 'Hoca Onaylı (HLS)'
       : isAutoFromBaseUrl
-        ? 'Cloudflare R2 / CDN'
-        : 'MP4 Video',
+        ? 'Hoca Onaylı (R2 / CDN)'
+        : sourceOrigin === 'sample_demo'
+          ? 'Örnek Video (Deneme MP4)'
+          : 'Hoca Onaylı (MP4)',
+    sourceOrigin,
   };
 }
 

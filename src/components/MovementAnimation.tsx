@@ -844,10 +844,11 @@ export const MovementAnimation: React.FC<MovementAnimationProps> = ({
       resolveMovementVideoSource({
         movementId,
         overrideUrl: coachOverride?.videoUrl,
+        overrideCoachNote: coachOverride?.coachNote,
         defaultMediaUrl: media.videoUrl,
         mediaBaseUrl,
       }),
-    [movementId, coachOverride?.videoUrl, media.videoUrl, mediaBaseUrl]
+    [movementId, coachOverride?.videoUrl, coachOverride?.coachNote, media.videoUrl, mediaBaseUrl]
   );
 
   const sourceKey = `${movementId ?? ''}|${media.animationKey}|${resolvedVideo?.src ?? ''}`;
@@ -1246,8 +1247,12 @@ export const MovementAnimation: React.FC<MovementAnimationProps> = ({
             </button>
           </div>
         ) : (
-          <span className="tag tag-work">
-            {resolvedVideo?.providerLabel ?? 'Hoca Videosu'} Aktif
+          <span
+            className={`tag ${
+              resolvedVideo?.sourceOrigin === 'sample_demo' ? 'tag-gold' : 'tag-work'
+            }`}
+          >
+            {resolvedVideo?.providerLabel ?? 'Hoca Onaylı Video'}
           </span>
         )}
 

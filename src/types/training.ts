@@ -14,7 +14,8 @@ export type EquipmentId =
   | 'rower'
   | 'rings'
   | 'bike'
-  | 'rope';
+  | 'rope'
+  | 'resistance_band';
 
 export type SensitivityTag = 'knee_friendly' | 'shoulder_friendly' | 'back_friendly';
 
@@ -69,7 +70,7 @@ export interface MovementLevelGuide {
 
 export interface MovementSubstitution {
   reason: string;
-  alternativeMovementId: string;
+  alternativeMovementId?: string;
   note: string;
 }
 
@@ -121,6 +122,7 @@ export interface WorkoutBlock {
   type: 'warmup' | 'strength' | 'metcon' | 'cooldown';
   format: WodFormat;
   title: string;
+  titleByLevel?: Partial<Record<Level, string>>;
   subtitle?: string;
   durationSec?: number;
   timeCapSec?: number;
@@ -131,6 +133,7 @@ export interface WorkoutBlock {
   restBetweenMovementsSec?: number;
   restBetweenRoundsSec?: number;
   instructions: string;
+  instructionsByLevel?: Partial<Record<Level, string>>;
   exercises: BlockExercise[];
 }
 
@@ -142,6 +145,7 @@ export interface Workout {
   primaryFormat: WodFormat;
   estimatedMinutes: number;
   equipment: EquipmentId[];
+  equipmentByLevel?: Partial<Record<Level, EquipmentId[]>>;
   focus: string;
   description: string;
   coachStrategy: string;
@@ -186,6 +190,8 @@ export interface WorkoutLogEntry {
   rxStatus: 'rx' | 'scaled' | 'rx_plus';
   rpe: number; // 1-10
   notes?: string;
+  /** Cihaz depolamasına yazılamadıysa yalnızca oturumda hata/tekrar dene işareti */
+  persistFailed?: boolean;
 }
 
 export interface PersonalRecordHistoryEntry {
@@ -393,7 +399,8 @@ export type RigEquipKind =
   | 'rower'
   | 'rings'
   | 'bike'
-  | 'rope';
+  | 'rope'
+  | 'resistance_band';
 
 export interface RigDefinition {
   equipKind: RigEquipKind;
@@ -466,6 +473,7 @@ export const EQUIPMENT_LABELS: Record<EquipmentId, string> = {
   rings: 'Jimnastik Halkası',
   bike: 'Air Bike',
   rope: 'Tırmanma İpi',
+  resistance_band: 'Direnç Bandı',
 };
 
 export const FORMAT_LABELS: Record<WodFormat, { label: string; short: string; description: string }> = {

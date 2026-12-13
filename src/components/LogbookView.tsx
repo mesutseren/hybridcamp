@@ -22,6 +22,7 @@ import { storageRepository } from '../storage/repository';
 import { formatWeightValue, kgToLb, lbToKg } from '../utils/units';
 import {
   shareOrDownloadPrCard,
+  shareOrDownloadStravaCard,
   shareOrDownloadWorkoutCard,
 } from '../utils/shareCard';
 
@@ -32,7 +33,8 @@ interface LogbookViewProps {
   personalRecords: Record<string, PersonalRecord>;
   onSavePersonalRecord: (movementId: string, oneRepMaxKg: number, note?: string) => void;
   onDeleteLog: (id: string) => void;
-  onAddManualLog: (entry: Omit<WorkoutLogEntry, 'id'>) => void;
+  onAddManualLog: (entry: Omit<WorkoutLogEntry, 'id'>) => boolean | void;
+  onRetryPersistLogs?: () => boolean;
   onImportComplete: () => void;
 }
 
@@ -44,6 +46,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
   onSavePersonalRecord,
   onDeleteLog,
   onAddManualLog,
+  onRetryPersistLogs,
   onImportComplete,
 }) => {
   const [editingPrId, setEditingPrId] = useState<string | null>(null);
@@ -55,6 +58,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
   const [manualNotes, setManualNotes] = useState('');
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
   const [sharingKey, setSharingKey] = useState<string | null>(null);
+  const [shareAspect, setShareAspect] = useState<'story' | 'square'>('story');
   const [nowMs] = useState(() => Date.now());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -145,11 +149,48 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
     const key = `wod-${entry.id}`;
     setSharingKey(key);
     try {
-      const res = await shareOrDownloadWorkoutCard(entry);
+      const res =
+        shareAspect === 'story'
+          ? await shareOrDownloadStravaCard({
+              aspect: 'story',
+              title: entry.workoutTitle || 'HYBRID CAMP WOD',
+              date: entry.date,
+              athleteName: preferences.athleteName,
+              primaryMetricLabel: FORMAT_LABELS[entry.format]?.short ?? 'WOD SKORU',
+              primaryMetricValue: entry.score || 'Tamamlandı',
+              metrics: [
+                {
+                  label: 'Seviye',
+                  value: LEVEL_META[entry.level]?.label ?? entry.level,
+                  accent: '#EAB308',
+                },
+                {
+                  label: 'RPE Efor',
+                  value: Number.isFinite(entry.rpe) ? `${entry.rpe} / 10` : '—',
+                  accent: '#22C55E',
+                },
+                ...(entry.durationSec
+                  ? [
+                      {
+                        label: 'Süre',
+                        value: `${Math.max(1, Math.round(entry.durationSec / 60))} dk`,
+                      },
+                    ]
+                  : []),
+                ...(entry.usedWeightSummary
+                  ? [{ label: 'Ağırlık', value: entry.usedWeightSummary }]
+                  : []),
+              ],
+            })
+          : await shareOrDownloadWorkoutCard(entry);
       if (res.status === 'shared') {
         showNotice('HYBRID CAMP WOD paylaşım kartı paylaşıldı!');
       } else if (res.status === 'downloaded') {
-        showNotice('HYBRID CAMP WOD paylaşım kartı (PNG) indirildi!');
+        showNotice(
+          shareAspect === 'story'
+            ? 'HYBRID CAMP 9:16 Hikaye kartı (PNG) indirildi!'
+            : 'HYBRID CAMP 1:1 Kare kartı (PNG) indirildi!'
+        );
       }
     } finally {
       setSharingKey(null);
@@ -221,7 +262,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualTitle.trim() || !manualScore.trim()) return;
-    onAddManualLog({
+    const saved = onAddManualLog({
       workoutId: `manual-${Date.now()}`,
       workoutTitle: manualTitle.trim(),
       date: new Date().toISOString(),
@@ -237,6 +278,13 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
       rpe: manualRpe,
       notes: manualNotes.trim() || undefined,
     });
+    if (saved === false) {
+      showNotice(
+        'Cihaz depolamasına kaydedilemedi (alan dolu olabilir). Girdiğin bilgiler korundu — yer açıp tekrar deneyebilirsin.',
+        5000
+      );
+      return;
+    }
     setManualTitle('');
     setManualScore('');
     setManualNotes('');
@@ -361,17 +409,35 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
       <div className="detail-layout">
         {/* Sol: Antrenman Geçmişi */}
         <div className="surface" style={{ padding: 20 }}>
-          <div className="row-between" style={{ marginBottom: 14, flexWrap: 'wrap' }}>
+          <div className="row-between" style={{ marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
             <h2 style={{ fontSize: '1.3rem', textTransform: 'uppercase' }}>
               Tamamlanan Antrenmanlar
             </h2>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => setShowManualForm((v) => !v)}
-            >
-              <Plus size={14} /> Manuel Kayıt Ekle
-            </button>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`chip ${shareAspect === 'story' ? 'active' : ''}`}
+                onClick={() => setShareAspect('story')}
+                title="Sosyal medya hikayesi için 9:16 dikey kart"
+              >
+                9:16 Hikaye
+              </button>
+              <button
+                type="button"
+                className={`chip ${shareAspect === 'square' ? 'active' : ''}`}
+                onClick={() => setShareAspect('square')}
+                title="Klasik 1:1 kare paylaşım kartı"
+              >
+                1:1 Kare
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setShowManualForm((v) => !v)}
+              >
+                <Plus size={14} /> Manuel Kayıt Ekle
+              </button>
+            </div>
           </div>
 
           {showManualForm && (
@@ -471,9 +537,30 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
                       <span className="tag">
                         {FORMAT_LABELS[entry.format]?.short ?? entry.format}
                       </span>
+                      {entry.persistFailed && (
+                        <span className="tag tag-danger" title="Tarayıcı depolamasına yazılamadı">
+                          Cihaza Kaydedilemedi
+                        </span>
+                      )}
                     </div>
 
                     <div className="row" style={{ gap: 8 }}>
+                      {entry.persistFailed && onRetryPersistLogs && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => {
+                            const ok = onRetryPersistLogs();
+                            showNotice(
+                              ok
+                                ? 'Bekleyen günlük kayıtları cihaza başarıyla kaydedildi!'
+                                : 'Depolama hâlâ dolu — lütfen yedek alıp eski kayıtları temizleyin.'
+                            );
+                          }}
+                        >
+                          Tekrar Kaydet
+                        </button>
+                      )}
                       <span className="text-xs muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                         <Calendar size={12} />{' '}
                         {new Date(entry.date).toLocaleDateString('tr-TR', {

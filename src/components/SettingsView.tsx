@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Bluetooth,
   BluetoothOff,
+  CheckCircle2,
+  DownloadCloud,
   Flame,
   HeartPulse,
   Lock,
@@ -51,10 +53,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onClearBiometrics,
   recentLogs,
 }) => {
-  // Kişisel profil taslakları
+  // Kişisel profil taslakları + JSON yedek geri yükleme senkronu
   const [nameDraft, setNameDraft] = useState(preferences.athleteName ?? '');
   const [maxHrDraft, setMaxHrDraft] = useState(String(preferences.maxHr ?? 190));
+  const [prevAthleteName, setPrevAthleteName] = useState(preferences.athleteName ?? '');
+  const [prevMaxHr, setPrevMaxHr] = useState(preferences.maxHr ?? 190);
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
+
+  if ((preferences.athleteName ?? '') !== prevAthleteName) {
+    setPrevAthleteName(preferences.athleteName ?? '');
+    setNameDraft(preferences.athleteName ?? '');
+  }
+  if ((preferences.maxHr ?? 190) !== prevMaxHr) {
+    setPrevMaxHr(preferences.maxHr ?? 190);
+    setMaxHrDraft(String(preferences.maxHr ?? 190));
+  }
+
+  // Salonda Çevrimdışı Hazırla durumu
+  const [offlinePreparing, setOfflinePreparing] = useState(false);
+  const [offlineStatus, setOfflineStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Canlı BLE Nabız Kemeri durumu
   const bleSupported = isWebBluetoothSupported();
@@ -220,6 +237,81 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     window.setTimeout(() => setImportFeedback(null), 3000);
   };
 
+  const handleClearShareFeedback = () => {
+    window.setTimeout(() => setShareFeedback(null), 3200);
+  };
+
+  const handlePrepareOffline = async () => {
+    setOfflinePreparing(true);
+    setOfflineStatus(null);
+    try {
+      // 1) Aktif Service Worker varsa MessageChannel üzerinden tüm bundle'ı önbellekle
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        const worker = reg?.active || navigator.serviceWorker.controller;
+        if (worker) {
+          const result = await new Promise<{ ok: boolean; cachedCount: number; total: number } | null>(
+            (resolve) => {
+              const channel = new MessageChannel();
+              const timer = window.setTimeout(() => resolve(null), 12000);
+              channel.port1.onmessage = (msgEvent) => {
+                window.clearTimeout(timer);
+                resolve(msgEvent.data ?? null);
+              };
+              worker.postMessage({ type: 'PRECACHE_ALL' }, [channel.port2]);
+            }
+          );
+          if (result && result.ok) {
+            setOfflineStatus({
+              ok: true,
+              text: `Salonda Çevrimdışı Kullanıma Hazır (${result.cachedCount}/${result.total} dosya önbellekte).`,
+            });
+            return;
+          }
+        }
+      }
+
+      // 2) Fallback: Doğrudan tarayıcı Cache API ile precache-manifest.json dosyalarını indir
+      if ('caches' in window) {
+        const manifestRes = await fetch('./precache-manifest.json', { cache: 'no-store' });
+        if (!manifestRes.ok) {
+          throw new Error('Çevrimdışı paket listesi alınamadı.');
+        }
+        const data = (await manifestRes.json()) as { version?: string; files?: string[] };
+        const files = Array.isArray(data.files) ? data.files : [];
+        const cacheName = `hybrid-camp-${data.version || 'offline'}`;
+        const cache = await caches.open(cacheName);
+        let okCount = 0;
+        for (const f of files) {
+          try {
+            const res = await fetch(f, { cache: 'no-cache' });
+            if (res.ok) {
+              await cache.put(f, res);
+              okCount += 1;
+            }
+          } catch {
+            // Tek dosya hatası diğerlerini durdurmasın
+          }
+        }
+        if (okCount === 0) throw new Error('Dosyalar önbelleğe yazılamadı.');
+        setOfflineStatus({
+          ok: true,
+          text: `Salonda Çevrimdışı Kullanıma Hazır (${okCount}/${files.length} dosya önbellekte).`,
+        });
+        return;
+      }
+
+      throw new Error('Bu tarayıcı çevrimdışı önbellek (Cache API) desteklemiyor.');
+    } catch (err) {
+      setOfflineStatus({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Çevrimdışı hazırlık başarısız oldu.',
+      });
+    } finally {
+      setOfflinePreparing(false);
+    }
+  };
+
   const handleShareEntry = async (entry: PersonalBiometricEntry) => {
     const metrics: { label: string; value: string; accent?: string }[] = [];
     if (entry.durationMin) {
@@ -276,7 +368,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     } else if (result.status === 'unsupported') {
       setShareFeedback('Bu tarayıcı görsel kart oluşturmayı desteklemiyor.');
     }
-    window.setTimeout(() => setShareFeedback(null), 3200);
+    handleClearShareFeedback();
   };
 
   return (
@@ -315,6 +407,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </p>
         </div>
       </div>
+
+      {/* Salonda Çevrimdışı Kullanıma Hazırla */}
+      <section className="surface stack" style={{ padding: 20 }}>
+        <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h2 className="section-title" style={{ margin: 0 }}>
+              Salonda Çevrimdışı Kullanıma Hazırla
+            </h2>
+            <p className="text-xs muted" style={{ marginTop: 4 }}>
+              Tüm ekranları, 40 hareket çizimini, programları ve sayaç modüllerini (~500 kB, videolar hariç) tek dokunuşla telefona indir; uçak modunda bile sorunsuz aç.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={offlinePreparing}
+            onClick={() => void handlePrepareOffline()}
+          >
+            <DownloadCloud size={15} />
+            {offlinePreparing ? 'İndiriliyor...' : 'Tüm Uygulamayı Çevrimdışı Hazırla'}
+          </button>
+        </div>
+
+        {offlineStatus && (
+          <div
+            className={`tag ${offlineStatus.ok ? 'tag-work' : 'tag-danger'}`}
+            style={{ alignSelf: 'flex-start', padding: '6px 12px' }}
+            role="status"
+          >
+            {offlineStatus.ok && <CheckCircle2 size={14} />}
+            <span>{offlineStatus.text}</span>
+          </div>
+        )}
+      </section>
 
       {/* 1. Kolay Giriş — Kişisel Profil & Tercihler */}
       <section className="surface stack" style={{ padding: 20 }}>

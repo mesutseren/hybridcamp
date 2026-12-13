@@ -9,9 +9,13 @@ export const WORKOUTS: Workout[] = [
     primaryFormat: 'for_time',
     estimatedMinutes: 25,
     equipment: ['barbell', 'pullup_bar'],
+    equipmentByLevel: {
+      beginner: ['dumbbell', 'rings', 'resistance_band'],
+      intermediate: ['barbell', 'pullup_bar', 'resistance_band'],
+    },
     focus: 'Yüksek Yoğunluk · İtiş & Çekiş',
     description:
-      'Fonksiyonel antrenman dünyasının en ünlü kısa ve yakıcı Benchmark WOD’u. 21-15-9 tekrar şemasıyla Thruster ve Pull-Up kombinasyonu.',
+      'Fonksiyonel antrenman dünyasının en ünlü kısa ve yakıcı Benchmark WOD’u. Klasik şema 21-15-9’dur; başlangıç seviyesinde 15-12-9 olarak ölçeklenir.',
     coachStrategy:
       'Bu bir sprint antrenmanıdır (hedef 4–9 dk). Ağırlık seni 21’lik sette 2–3 parçadan fazla bölmeye zorluyorsa bir alt seviyeye ölçekle; amaç yüksek nabız ve hızlı geçişlerdir.',
     blocks: [
@@ -58,11 +62,18 @@ export const WORKOUTS: Workout[] = [
         type: 'metcon',
         format: 'for_time',
         title: 'Ana WOD — 21-15-9 For Time',
+        titleByLevel: {
+          beginner: 'Ana WOD — 15-12-9 For Time (Başlangıç Ölçeği)',
+        },
         subtitle: 'Time Cap: 10 dk',
         timeCapSec: 600,
         restBetweenMovementsSec: 10,
         instructions:
           '21 Thruster → 21 Pull-Up → 15 Thruster → 15 Pull-Up → 9 Thruster → 9 Pull-Up sırasıyla en kısa sürede tamamla. Gerekirse set aralarında 10–15 sn kısa nefes molaları ver.',
+        instructionsByLevel: {
+          beginner:
+            '15 Dumbbell Thruster → 15 Ring Row / Bantlı Pull-Up → 12 → 9 sırasıyla en kısa sürede tamamla. (Klasik Fran şeması 21-15-9’dur; başlangıçta teknik akıcılık için 15-12-9 uygulanır.)',
+        },
         exercises: [
           {
             movementId: 'thruster',
@@ -140,6 +151,10 @@ export const WORKOUTS: Workout[] = [
     primaryFormat: 'amrap',
     estimatedMinutes: 30,
     equipment: ['pullup_bar', 'bodyweight'],
+    equipmentByLevel: {
+      beginner: ['rings', 'bodyweight'],
+      intermediate: ['pullup_bar', 'resistance_band', 'bodyweight'],
+    },
     focus: 'Vücut Ağırlığı Dayanıklılık · Motor',
     description:
       'Sadece vücut ağırlığı ve barfiks barıyla yapılan klasik 20 dakikalık AMRAP. Üst vücut itiş, çekiş ve bacak dayanıklılığını dengeli test eder.',
@@ -180,11 +195,18 @@ export const WORKOUTS: Workout[] = [
         type: 'metcon',
         format: 'amrap',
         title: 'Ana WOD — 20 dk AMRAP',
+        titleByLevel: {
+          beginner: 'Ana WOD — 20 dk AMRAP (5-8-12 Başlangıç Ölçeği)',
+        },
         subtitle: 'Mümkün olduğunca çok tur',
         durationSec: 1200,
         restBetweenRoundsSec: 15,
         instructions:
-          '20 dakika boyunca 5 Pull-Up + 10 Push-Up + 15 Air Squat döngüsünü tekrarla. Başlangıç/Orta seviyede her tur sonunda 15–20 sn kısa dinlenme eklemek formu korur.',
+          '20 dakika boyunca 5 Pull-Up + 10 Push-Up + 15 Air Squat döngüsünü tekrarla. Orta seviyede her tur sonunda 15 sn kısa dinlenme eklemek formu korur.',
+        instructionsByLevel: {
+          beginner:
+            '20 dakika boyunca 5 Ring Row + 8 Eğimli Push-Up + 12 Air Squat döngüsünü tekrarla (klasik Rx şeması 5-10-15’tir). Tur sonlarında 20 sn kontrollü dinlenme al.',
+        },
         exercises: [
           {
             movementId: 'pull-up',
@@ -353,7 +375,11 @@ export const WORKOUTS: Workout[] = [
     primaryFormat: 'for_time',
     estimatedMinutes: 25,
     equipment: ['kettlebell', 'pullup_bar', 'bodyweight'],
-    focus: 'Kardiyo + Arka Zincir + Kavrama',
+    equipmentByLevel: {
+      beginner: ['kettlebell', 'rings', 'bodyweight'],
+      intermediate: ['kettlebell', 'pullup_bar', 'resistance_band', 'bodyweight'],
+    },
+    focus: 'Koşu + Arka Zincir + Kavrama',
     description:
       '3 klasik modaliteyi (Koşu, Kettlebell Swing, Pull-Up) mükemmel dengede birleştiren 3 turluk efsane Benchmark.',
     coachStrategy:
@@ -364,11 +390,18 @@ export const WORKOUTS: Workout[] = [
         type: 'metcon',
         format: 'for_time',
         title: 'Ana WOD — 3 Tur For Time',
+        titleByLevel: {
+          beginner: 'Ana WOD — 3 Tur For Time (250m / 15 / 10 Başlangıç)',
+        },
         subtitle: 'Time Cap: 15 dk',
         rounds: 3,
         timeCapSec: 900,
         restBetweenRoundsSec: 20,
-        instructions: '3 tur boyunca 400m Koşu + 21 Kettlebell Swing + 12 Pull-Up. Başlangıç seviyesinde tur arası 30 sn dinlen.',
+        instructions: '3 tur boyunca 400m Koşu + 21 Kettlebell Swing + 12 Pull-Up. Orta seviyede tur arası 15 sn kısa nefes molası ver.',
+        instructionsByLevel: {
+          beginner:
+            '3 tur boyunca 250 m Koşu/Tempolu Yürüyüş + 15 Russian KB Swing + 10 Ring Row tamamla (klasik Rx: 400m / 21 / 12). Tur arası 30 sn dinlen.',
+        },
         exercises: [
           {
             movementId: 'running',
@@ -477,10 +510,20 @@ export const WORKOUTS: Workout[] = [
         type: 'metcon',
         format: 'for_time',
         title: 'Ana WOD — 50-40-30-20-10 For Time',
+        titleByLevel: {
+          beginner: 'Ana WOD — 60-50-40-30-20 / 30-25-20-15-10 (Başlangıç)',
+          intermediate: 'Ana WOD — 30-25-20-15-10 / 40-30-25-15-10 (Orta)',
+        },
         subtitle: 'Time Cap: 12 dk',
         timeCapSec: 720,
         restBetweenMovementsSec: 10,
-        instructions: '50-40-30-20-10 tekrar şemasında sırayla İp Atlama ve AbMat Sit-Up tamamla.',
+        instructions: '50-40-30-20-10 tekrar şemasında sırayla Double-Under ve AbMat Sit-Up tamamla.',
+        instructionsByLevel: {
+          beginner:
+            'Her turda sırayla 60-50-40-30-20 Single-Under (tek çevirme) ve 30-25-20-15-10 AbMat Sit-Up tamamla. (Klasik Rx: 50-40-30-20-10 Double-Under & Sit-Up.)',
+          intermediate:
+            'Her turda sırayla 30-25-20-15-10 Double-Under ve 40-30-25-15-10 AbMat Sit-Up tamamla. (Klasik Rx: 50-40-30-20-10.)',
+        },
         exercises: [
           {
             movementId: 'double-under',
@@ -569,6 +612,9 @@ export const WORKOUTS: Workout[] = [
     primaryFormat: 'for_time',
     estimatedMinutes: 20,
     equipment: ['barbell'],
+    equipmentByLevel: {
+      beginner: ['dumbbell'],
+    },
     focus: 'Olimpik Halter Hızı & Güç Dayanıklılığı',
     description:
       'Sadece tek bir hareket, saf odak: 30 tekrar Clean & Jerk, zamana karşı! Hem teknik verimliliği hem kalp-akciğer patlayıcılığını ölçer.',
@@ -692,6 +738,10 @@ export const WORKOUTS: Workout[] = [
     primaryFormat: 'chipper',
     estimatedMinutes: 55,
     equipment: ['pullup_bar', 'bodyweight'],
+    equipmentByLevel: {
+      beginner: ['rings', 'bodyweight'],
+      intermediate: ['pullup_bar', 'resistance_band', 'bodyweight'],
+    },
     focus: 'Zihinsel Dayanıklılık · Uzun Hacim',
     description:
       'Fonksiyonel fitness tarihinin en ikonik Hero WOD’u. Başta ve sonda 1.6 km koşu, ortada 100 Pull-Up, 200 Push-Up, 300 Air Squat.',
@@ -703,11 +753,21 @@ export const WORKOUTS: Workout[] = [
         type: 'metcon',
         format: 'chipper',
         title: 'Hero WOD — Murph',
+        titleByLevel: {
+          beginner: 'Hero WOD — Yarım Murph (800m · 50 / 100 / 150)',
+          intermediate: 'Hero WOD — 3/4 Murph (1200m · 75 / 150 / 225)',
+        },
         subtitle: 'Time Cap: 60 dk · Orta kısım bölünebilir',
         timeCapSec: 3600,
         restBetweenMovementsSec: 15,
         instructions:
-          'Başta 1600m Koşu → Ortada 100 Pull-Up / 200 Push-Up / 300 Air Squat (20 tur 5-10-15 olarak bölünebilir) → Sonda 1600m Koşu. Başlangıç seviyesinde "Yarım Murph" uygulanır.',
+          'Başta 1600m Koşu → Ortada 100 Pull-Up / 200 Push-Up / 300 Air Squat (20 tur 5-10-15 olarak bölünebilir) → Sonda 1600m Koşu.',
+        instructionsByLevel: {
+          beginner:
+            'Yarım Murph: Başta 800 m Koşu → Ortada 50 Ring Row / 100 Eğimli Push-Up / 150 Air Squat (10 tur 5-10-15 şeklinde böl) → Sonda 800 m Koşu. (Klasik Rx: 1600m / 100-200-300.)',
+          intermediate:
+            '3/4 Murph: Başta 1200 m Koşu → Ortada 75 Bantlı Pull-Up / 150 Push-Up / 225 Air Squat (15 tur 5-10-15 şeklinde böl) → Sonda 1200 m Koşu. (Klasik Rx: 1600m / 100-200-300.)',
+        },
         exercises: [
           {
             movementId: 'running',

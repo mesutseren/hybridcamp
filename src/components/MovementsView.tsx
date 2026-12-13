@@ -9,11 +9,16 @@ import {
   Video,
   Trash2,
   ShieldCheck,
+  SlidersHorizontal,
   Clock,
   ExternalLink,
 } from 'lucide-react';
 import { MOVEMENTS, MOVEMENT_MAP } from '../data/movements';
-import { buildYouTubeSearchUrl, isSafeVideoUrl } from '../config/media';
+import {
+  buildYouTubeSearchUrl,
+  classifyMovementVideoOrigin,
+  isSafeVideoUrl,
+} from '../config/media';
 import {
   EQUIPMENT_LABELS,
   LEVEL_META,
@@ -453,13 +458,15 @@ export const MovementDetailModal: React.FC<MovementDetailModalProps> = ({
                   <ArrowRightLeft size={15} /> Ekipman / Hassasiyet Alternatifleri
                 </h3>
                 <div className="stack-sm">
-                  {movement.substitutions.map((sub) => {
-                    const alt = (movementMap ?? MOVEMENT_MAP)[sub.alternativeMovementId];
+                  {movement.substitutions.map((sub, idx) => {
+                    const alt = sub.alternativeMovementId
+                      ? (movementMap ?? MOVEMENT_MAP)[sub.alternativeMovementId]
+                      : undefined;
                     return (
                       <div
-                        key={`${sub.reason}-${sub.alternativeMovementId}`}
+                        key={`${sub.reason}-${sub.alternativeMovementId ?? idx}`}
                         className="surface-elevated row-between"
-                        style={{ padding: '10px 13px', flexWrap: 'wrap' }}
+                        style={{ padding: '10px 13px', flexWrap: 'wrap', gap: 8 }}
                       >
                         <div>
                           <div className="text-xs" style={{ fontWeight: 700, color: 'var(--accent)' }}>
@@ -512,6 +519,12 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
   const [modalityFilter, setModalityFilter] = useState<Modality | 'all'>('all');
   const [equipmentFilter, setEquipmentFilter] = useState<EquipmentId | 'all'>('all');
   const [sensitivityFilter, setSensitivityFilter] = useState<SensitivityTag | 'all'>('all');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  const activeFilterCount =
+    (modalityFilter !== 'all' ? 1 : 0) +
+    (equipmentFilter !== 'all' ? 1 : 0) +
+    (sensitivityFilter !== 'all' ? 1 : 0);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('tr-TR');
@@ -531,88 +544,133 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
 
   return (
     <section>
-      <div className="page-header">
+      <div className="page-header" style={{ marginBottom: 14 }}>
         <div>
           <h1 className="page-title">Hareket Kütüphanesi</h1>
           <p className="page-subtitle">
-            Olimpik halter, jimnastik ve kondisyon hareketlerinin adım adım yapılışı, 4 seviyeli
-            ölçekleme ağırlıkları, dinlenme önerileri ve temsili animasyonları.
+            4 seviyeli ölçekleme, yapılış adımları ve video / temsili çizim rehberi.
           </p>
         </div>
         <div className="tag">
-          Gösterilen: {filtered.length} / {allMovements.length} hareket
+          {filtered.length} / {allMovements.length} hareket · {LEVEL_META[preferences.level].label}
         </div>
       </div>
 
-      {/* Arama ve Modalite Filtreleri */}
-      <div className="filter-bar">
-        <div className="search-wrap">
+      {/* Arama ve Açılır Filtre Paneli (390px mobilde ilk hareket kartı ilk ekranda görünür) */}
+      <div className="filter-bar" style={{ marginBottom: filtersOpen || activeFilterCount > 0 ? 10 : 16 }}>
+        <div className="search-wrap" style={{ flex: 1 }}>
           <Search size={16} />
           <input
             id="movement-search"
             type="text"
             className="input"
-            placeholder="Hareket, Türkçe ad veya kas grubu ara (örn. Squat, Omuz, Barfiks)..."
+            placeholder="Hareket, Türkçe ad veya kas grubu ara (örn. Squat, Barfiks)..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
 
-        <select
-          className="select"
-          style={{ width: 'auto', minWidth: 175 }}
-          value={equipmentFilter}
-          onChange={(e) => setEquipmentFilter(e.target.value as EquipmentId | 'all')}
-          aria-label="Ekipman filtresi"
+        <button
+          type="button"
+          className={`btn btn-sm ${filtersOpen || activeFilterCount > 0 ? 'btn-primary' : 'btn-secondary'}`}
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((v) => !v)}
         >
-          <option value="all">Tüm Ekipmanlar</option>
-          {(Object.keys(EQUIPMENT_LABELS) as EquipmentId[]).map((eq) => (
-            <option key={eq} value={eq}>
-              {EQUIPMENT_LABELS[eq]}
-            </option>
-          ))}
-        </select>
-      </div>
+          <SlidersHorizontal size={15} />
+          Filtreler{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+        </button>
 
-      <div className="row-between" style={{ flexWrap: 'wrap', marginBottom: 20, gap: 10 }}>
-        <div className="chip-row">
+        {activeFilterCount > 0 && (
           <button
             type="button"
-            className={`chip ${modalityFilter === 'all' ? 'active' : ''}`}
-            onClick={() => setModalityFilter('all')}
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              setModalityFilter('all');
+              setEquipmentFilter('all');
+              setSensitivityFilter('all');
+            }}
           >
-            Tümü
+            Temizle
           </button>
-          {(Object.keys(MODALITY_META) as Modality[]).map((mod) => (
-            <button
-              key={mod}
-              type="button"
-              className={`chip ${modalityFilter === mod ? 'active' : ''}`}
-              onClick={() => setModalityFilter(mod)}
-            >
-              {MODALITY_META[mod].code} · {MODALITY_META[mod].label}
-            </button>
-          ))}
-        </div>
-
-        <div className="chip-row">
-          <span className="text-xs muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <ShieldCheck size={14} /> Hassasiyet:
-          </span>
-          {SENSITIVITY_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              className={`chip ${sensitivityFilter === opt.id ? 'active' : ''}`}
-              onClick={() =>
-                setSensitivityFilter((prev) => (prev === opt.id ? 'all' : opt.id))
-              }
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        )}
       </div>
+
+      {activeFilterCount > 0 && !filtersOpen && (
+        <div className="chip-row" style={{ marginBottom: 14 }}>
+          {modalityFilter !== 'all' && (
+            <span className="tag tag-accent">
+              {MODALITY_META[modalityFilter].code} · {MODALITY_META[modalityFilter].label}
+            </span>
+          )}
+          {equipmentFilter !== 'all' && (
+            <span className="tag">Ekipman: {EQUIPMENT_LABELS[equipmentFilter]}</span>
+          )}
+          {sensitivityFilter !== 'all' && (
+            <span className="tag tag-work">
+              {SENSITIVITY_OPTIONS.find((s) => s.id === sensitivityFilter)?.label}
+            </span>
+          )}
+        </div>
+      )}
+
+      {filtersOpen && (
+        <div className="surface stack" style={{ padding: 14, marginBottom: 16, gap: 12 }}>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+            <select
+              className="select"
+              style={{ width: 'auto', minWidth: 185 }}
+              value={equipmentFilter}
+              onChange={(e) => setEquipmentFilter(e.target.value as EquipmentId | 'all')}
+              aria-label="Ekipman filtresi"
+            >
+              <option value="all">Tüm Ekipmanlar</option>
+              {(Object.keys(EQUIPMENT_LABELS) as EquipmentId[]).map((eq) => (
+                <option key={eq} value={eq}>
+                  {EQUIPMENT_LABELS[eq]}
+                </option>
+              ))}
+            </select>
+
+            <div className="chip-row">
+              <button
+                type="button"
+                className={`chip ${modalityFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setModalityFilter('all')}
+              >
+                Tüm Kategoriler
+              </button>
+              {(Object.keys(MODALITY_META) as Modality[]).map((mod) => (
+                <button
+                  key={mod}
+                  type="button"
+                  className={`chip ${modalityFilter === mod ? 'active' : ''}`}
+                  onClick={() => setModalityFilter(mod)}
+                >
+                  {MODALITY_META[mod].code} · {MODALITY_META[mod].label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="chip-row">
+            <span className="text-xs muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <ShieldCheck size={14} /> Hassasiyet:
+            </span>
+            {SENSITIVITY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`chip ${sensitivityFilter === opt.id ? 'active' : ''}`}
+                onClick={() =>
+                  setSensitivityFilter((prev) => (prev === opt.id ? 'all' : opt.id))
+                }
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {filtered.length === 0 ? (
         <div className="surface empty-state">
@@ -634,7 +692,13 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
         <div className="movement-grid">
           {filtered.map((movement) => {
             const guide = movement.levelGuide[preferences.level];
-            const hasVideo = Boolean(coachVideos[movement.id]?.videoUrl || movement.media.videoUrl);
+            const videoOrigin = classifyMovementVideoOrigin({
+              movementId: movement.id,
+              overrideUrl: coachVideos[movement.id]?.videoUrl,
+              overrideCoachNote: coachVideos[movement.id]?.coachNote,
+              defaultMediaUrl: movement.media.videoUrl,
+              mediaBaseUrl: preferences.mediaBaseUrl,
+            });
             const suggestedWeight = guide.suggestedWeightKg
               ? formatWeightValue(
                   preferences.gender === 'male'
@@ -663,13 +727,19 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                   <div style={{ position: 'absolute', top: 10, left: 10 }}>
                     <span className="tag tag-accent">{MODALITY_META[movement.modality].code}</span>
                   </div>
-                  {hasVideo && (
-                    <div style={{ position: 'absolute', top: 10, right: 10 }}>
+                  <div style={{ position: 'absolute', top: 10, right: 10 }}>
+                    {videoOrigin === 'coach_approved' ? (
                       <span className="tag tag-work">
-                        <Video size={11} /> Video
+                        <Video size={11} /> Hoca Onaylı
                       </span>
-                    </div>
-                  )}
+                    ) : videoOrigin === 'sample_demo' ? (
+                      <span className="tag tag-gold">
+                        <Video size={11} /> Örnek Video
+                      </span>
+                    ) : (
+                      <span className="tag">Temsili Çizim</span>
+                    )}
+                  </div>
                   <div style={{ width: 150, height: 145 }}>
                     <MovementAnimation
                       media={movement.media}

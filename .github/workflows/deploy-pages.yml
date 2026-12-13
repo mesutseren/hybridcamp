@@ -29,6 +29,8 @@ jobs:
         run: npm ci
       - name: Lint source
         run: npm run lint
+      - name: Run automated tests
+        run: npm test
       - name: Build production bundle
         run: npm run build
       - name: Configure Pages

@@ -41,7 +41,7 @@ interface WorkoutsViewProps {
   personalRecords: Record<string, PersonalRecord>;
   onLaunchTimer: (payload: TimerPresetPayload) => void;
   onInspectMovement: (movement: Movement) => void;
-  onSaveLog: (entry: Omit<WorkoutLogEntry, 'id'>) => void;
+  onSaveLog: (entry: Omit<WorkoutLogEntry, 'id'>) => boolean | void;
   onGoToBuilder: () => void;
   onLaunchMobility?: (routineId: string) => void;
 }
@@ -139,6 +139,7 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
   const [logRpe, setLogRpe] = useState(7);
   const [logNotes, setLogNotes] = useState('');
   const [logSavedFeedback, setLogSavedFeedback] = useState(false);
+  const [logSaveError, setLogSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!showLogModal) return;
@@ -241,7 +242,7 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
           ? 'rx'
           : 'scaled';
 
-    onSaveLog({
+    const saved = onSaveLog({
       workoutId: selectedWorkout.id,
       workoutTitle: selectedWorkout.title,
       date: new Date().toISOString(),
@@ -254,6 +255,14 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
       notes: logNotes.trim() || undefined,
     });
 
+    if (saved === false) {
+      setLogSaveError(
+        'Cihaz depolamasına yazılamadı (alan dolu olabilir). Girdiğin skor korundu; yer açıp tekrar kaydet.'
+      );
+      return;
+    }
+
+    setLogSaveError(null);
     setLogScore('');
     setLogWeightSummary('');
     setLogNotes('');
@@ -416,7 +425,9 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
                           </span>
                         )}
                       </div>
-                      <h2 className="block-title">{block.title}</h2>
+                      <h2 className="block-title">
+                        {block.titleByLevel?.[preferences.level] ?? block.title}
+                      </h2>
                       {block.subtitle && (
                         <div className="text-sm muted" style={{ marginTop: 2 }}>
                           {block.subtitle}
@@ -436,7 +447,7 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
                   </div>
 
                   <p className="text-sm muted" style={{ margin: '6px 0 0' }}>
-                    {block.instructions}
+                    {block.instructionsByLevel?.[preferences.level] ?? block.instructions}
                   </p>
 
                   {block.exercises.length > 0 && (
@@ -548,14 +559,16 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
 
             <div className="surface" style={{ padding: 18 }}>
               <div className="field-label" style={{ marginBottom: 8 }}>
-                Gerekli Ekipmanlar
+                Gerekli Ekipmanlar ({LEVEL_META[preferences.level].label})
               </div>
               <div className="chip-row">
-                {selectedWorkout.equipment.map((eq) => (
-                  <span key={eq} className="tag">
-                    <Dumbbell size={12} /> {EQUIPMENT_LABELS[eq]}
-                  </span>
-                ))}
+                {(selectedWorkout.equipmentByLevel?.[preferences.level] ?? selectedWorkout.equipment).map(
+                  (eq) => (
+                    <span key={eq} className="tag">
+                      <Dumbbell size={12} /> {EQUIPMENT_LABELS[eq]}
+                    </span>
+                  )
+                )}
               </div>
               <hr className="divider" />
               <div className="text-xs muted" style={{ display: 'flex', gap: 6 }}>
@@ -601,6 +614,11 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
                   <div className="text-sm muted">
                     {selectedWorkout.title} · {LEVEL_META[preferences.level].label}
                   </div>
+                  {logSaveError && (
+                    <div className="text-xs" style={{ color: 'var(--danger)', marginTop: 6 }}>
+                      {logSaveError}
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -783,11 +801,13 @@ export const WorkoutsView: React.FC<WorkoutsViewProps> = ({
               <p className="wod-card-desc">{wod.description}</p>
 
               <div className="chip-row">
-                {wod.equipment.slice(0, 3).map((eq) => (
-                  <span key={eq} className="tag">
-                    {EQUIPMENT_LABELS[eq]}
-                  </span>
-                ))}
+                {(wod.equipmentByLevel?.[preferences.level] ?? wod.equipment)
+                  .slice(0, 3)
+                  .map((eq) => (
+                    <span key={eq} className="tag">
+                      {EQUIPMENT_LABELS[eq]}
+                    </span>
+                  ))}
               </div>
 
               <div className="wod-meta-row">

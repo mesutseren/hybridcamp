@@ -45,7 +45,12 @@ import {
   parseBulkImport,
   slugifyMovementId,
 } from '../utils/csvImport';
-import { buildYouTubeSearchUrl, normalizeBaseUrl, SAMPLE_YOUTUBE_DEMOS } from '../config/media';
+import {
+  buildYouTubeSearchUrl,
+  classifyMovementVideoOrigin,
+  normalizeBaseUrl,
+  SAMPLE_YOUTUBE_DEMOS,
+} from '../config/media';
 import { MovementAnimation } from './MovementAnimation';
 
 export interface CoachStudioViewProps {
@@ -62,7 +67,7 @@ export interface CoachStudioViewProps {
 }
 
 type StudioTab = 'videos' | 'import' | 'create';
-type VideoFilter = 'all' | 'missing' | 'linked';
+type VideoFilter = 'all' | 'approved' | 'sample' | 'drawing';
 
 const LEVELS: Level[] = ['beginner', 'intermediate', 'experienced', 'expert'];
 const MODALITIES: Modality[] = ['weightlifting', 'gymnastics', 'monostructural'];
@@ -79,6 +84,7 @@ const ALL_EQUIPMENT: EquipmentId[] = [
   'rings',
   'bike',
   'rope',
+  'resistance_band',
 ];
 
 interface QuickLevelFormState {
@@ -223,20 +229,31 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
     return map;
   }, [allMovements]);
 
-  const videoStats = useMemo(() => {
-    let linked = 0;
-    for (const m of allMovements) {
-      const effectiveUrl = coachVideos[m.id]?.videoUrl?.trim() || m.media.videoUrl?.trim() || '';
-      if (effectiveUrl) linked += 1;
-    }
-    const total = allMovements.length;
-    const pending = Math.max(0, total - linked);
-    const pct = total > 0 ? Math.round((linked / total) * 100) : 0;
-    return { total, linked, pending, pct };
-  }, [allMovements, coachVideos]);
-
   const normalizedMediaBaseUrl = normalizeBaseUrl(mediaBaseUrl);
   const hasCdnBaseUrl = Boolean(normalizedMediaBaseUrl);
+
+  const videoStats = useMemo(() => {
+    let coachApproved = 0;
+    let sampleDemo = 0;
+    let drawingOnly = 0;
+    for (const m of allMovements) {
+      const origin = classifyMovementVideoOrigin({
+        movementId: m.id,
+        overrideUrl: coachVideos[m.id]?.videoUrl,
+        overrideCoachNote: coachVideos[m.id]?.coachNote,
+        defaultMediaUrl: m.media.videoUrl,
+        mediaBaseUrl: normalizedMediaBaseUrl,
+      });
+      if (origin === 'coach_approved') coachApproved += 1;
+      else if (origin === 'sample_demo') sampleDemo += 1;
+      else drawingOnly += 1;
+    }
+    const total = allMovements.length;
+    const linked = coachApproved + sampleDemo;
+    const pending = drawingOnly;
+    const approvedPct = total > 0 ? Math.round((coachApproved / total) * 100) : 0;
+    return { total, coachApproved, sampleDemo, drawingOnly, linked, pending, pct: approvedPct };
+  }, [allMovements, coachVideos, normalizedMediaBaseUrl]);
   const editingMovement = useMemo(
     () =>
       editingMovementId
@@ -248,11 +265,17 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
   const filteredMovementsForVideo = useMemo(() => {
     const q = videoSearch.trim().toLocaleLowerCase('tr-TR');
     return allMovements.filter((m) => {
-      const effectiveUrl = coachVideos[m.id]?.videoUrl?.trim() || m.media.videoUrl?.trim() || '';
-      const hasVideo = Boolean(effectiveUrl);
+      const origin = classifyMovementVideoOrigin({
+        movementId: m.id,
+        overrideUrl: coachVideos[m.id]?.videoUrl,
+        overrideCoachNote: coachVideos[m.id]?.coachNote,
+        defaultMediaUrl: m.media.videoUrl,
+        mediaBaseUrl: normalizedMediaBaseUrl,
+      });
 
-      if (videoFilter === 'missing' && hasVideo) return false;
-      if (videoFilter === 'linked' && !hasVideo) return false;
+      if (videoFilter === 'approved' && origin !== 'coach_approved') return false;
+      if (videoFilter === 'sample' && origin !== 'sample_demo') return false;
+      if (videoFilter === 'drawing' && origin !== 'drawing') return false;
 
       if (!q) return true;
       return (
@@ -261,7 +284,7 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
         m.id.toLocaleLowerCase('tr-TR').includes(q)
       );
     });
-  }, [allMovements, coachVideos, videoSearch, videoFilter]);
+  }, [allMovements, coachVideos, videoSearch, videoFilter, normalizedMediaBaseUrl]);
 
   const getRowDraft = (m: Movement): { videoUrl: string; coachNote: string } => {
     if (drafts[m.id]) return drafts[m.id];
@@ -699,17 +722,23 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
           {hasCdnBaseUrl ? (
             <>
               <span className="tag tag-work">
-                <Cloud size={13} /> CDN Otomatik Eşleşme Aktif ({videoStats.total}/{videoStats.total}{' '}
-                &lt;id&gt;.mp4)
+                <Cloud size={13} /> CDN Aktif · Hoca Onaylı: {videoStats.coachApproved}/{videoStats.total}
               </span>
-              <span className="tag tag-rest">
-                <Video size={13} /> Özel Tekil URL: {videoStats.linked}
-              </span>
+              {videoStats.sampleDemo > 0 && (
+                <span className="tag tag-gold">
+                  <Video size={13} /> Örnek Video (Demo): {videoStats.sampleDemo}
+                </span>
+              )}
             </>
           ) : (
-            <span className="tag tag-work">
-              <Video size={13} /> {videoStats.linked}/{videoStats.total} Video Bağlı
-            </span>
+            <>
+              <span className="tag tag-work">
+                <Video size={13} /> Hoca Onaylı: {videoStats.coachApproved}/{videoStats.total}
+              </span>
+              <span className="tag tag-gold">
+                <Video size={13} /> Örnek Video: {videoStats.sampleDemo}
+              </span>
+            </>
           )}
           <span className="tag tag-accent">
             <PlusCircle size={13} /> {customMovements.length} Özel Hareket
@@ -803,19 +832,29 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
             ) : (
               <>
                 <div className="surface stat-tile">
-                  <div className="stat-label">Videosu Bağlı</div>
+                  <div className="stat-label">Hoca Onaylı Video</div>
                   <div className="stat-value font-mono" style={{ color: 'var(--work)' }}>
-                    {videoStats.linked}
+                    {videoStats.coachApproved}
                   </div>
                   <div className="text-xs muted" style={{ marginTop: 4 }}>
-                    %{videoStats.pct} gerçek hoca videosu
+                    %{videoStats.pct} gerçek hoca onaylı kayıt
                   </div>
                 </div>
 
                 <div className="surface stat-tile">
-                  <div className="stat-label">Bekleyen (Temsili Animasyon)</div>
+                  <div className="stat-label">Örnek Video (Demo)</div>
                   <div className="stat-value font-mono" style={{ color: 'var(--gold)' }}>
-                    {videoStats.pending}
+                    {videoStats.sampleDemo}
+                  </div>
+                  <div className="text-xs muted" style={{ marginTop: 4 }}>
+                    Hoca onay sayısına dahil edilmez · Kendi çekiminle değiştir
+                  </div>
+                </div>
+
+                <div className="surface stat-tile">
+                  <div className="stat-label">Temsili Çizim</div>
+                  <div className="stat-value font-mono" style={{ color: 'var(--text-secondary)' }}>
+                    {videoStats.drawingOnly}
                   </div>
                   <div className="text-xs muted" style={{ marginTop: 4 }}>
                     Video eklenene kadar vektör çizim aktif
@@ -833,13 +872,11 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
                 style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}
               >
                 {hasCdnBaseUrl
-                  ? 'CDN Otomatik Eşleşme Aktif + Özel Tekil URL Özeti'
-                  : 'Kütüphane Video Tamamlama Oranı'}
+                  ? 'CDN Otomatik Eşleşme + Hoca Onay Durumu'
+                  : 'Hoca Onaylı Video Tamamlama Oranı'}
               </span>
               <span className="font-mono text-xs" style={{ fontWeight: 700 }}>
-                {hasCdnBaseUrl
-                  ? `${videoStats.total}/${videoStats.total} <id>.mp4 · Özel URL: ${videoStats.linked}`
-                  : `%${videoStats.pct} (${videoStats.linked} / ${videoStats.total})`}
+                {`Hoca Onaylı: %${videoStats.pct} (${videoStats.coachApproved}/${videoStats.total}) · Örnek Demo: ${videoStats.sampleDemo}`}
               </span>
             </div>
             <div
@@ -1032,17 +1069,24 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
               </button>
               <button
                 type="button"
-                className={`chip ${videoFilter === 'missing' ? 'active' : ''}`}
-                onClick={() => setVideoFilter('missing')}
+                className={`chip ${videoFilter === 'approved' ? 'active' : ''}`}
+                onClick={() => setVideoFilter('approved')}
               >
-                Sadece Videosu Eksikler ({videoStats.pending})
+                Hoca Onaylı ({videoStats.coachApproved})
               </button>
               <button
                 type="button"
-                className={`chip ${videoFilter === 'linked' ? 'active' : ''}`}
-                onClick={() => setVideoFilter('linked')}
+                className={`chip ${videoFilter === 'sample' ? 'active' : ''}`}
+                onClick={() => setVideoFilter('sample')}
               >
-                Sadece Videosu Bağlılar ({videoStats.linked})
+                Örnek Video ({videoStats.sampleDemo})
+              </button>
+              <button
+                type="button"
+                className={`chip ${videoFilter === 'drawing' ? 'active' : ''}`}
+                onClick={() => setVideoFilter('drawing')}
+              >
+                Temsili Çizim ({videoStats.drawingOnly})
               </button>
             </div>
 
@@ -1127,17 +1171,44 @@ export const CoachStudioView: React.FC<CoachStudioViewProps> = ({
                           {isCopied ? 'Kopyalandı' : `${m.id}.mp4`}
                         </button>
 
-                        {hasAnyVideo ? (
-                          <span className="tag tag-work">
-                            <CheckCircle2 size={12} /> Özel Video Bağlı
-                          </span>
-                        ) : hasCdnBaseUrl ? (
-                          <span className="tag tag-rest">
-                            <Cloud size={12} /> CDN Otomatik ({m.id}.mp4)
-                          </span>
-                        ) : (
-                          <span className="tag">Temsili Animasyon</span>
-                        )}
+                        {(() => {
+                          const rowOrigin = classifyMovementVideoOrigin({
+                            movementId: m.id,
+                            overrideUrl: coachVideos[m.id]?.videoUrl,
+                            overrideCoachNote: coachVideos[m.id]?.coachNote,
+                            defaultMediaUrl: m.media.videoUrl,
+                            mediaBaseUrl: normalizedMediaBaseUrl,
+                          });
+                          if (rowOrigin === 'coach_approved') {
+                            return hasAnyVideo ? (
+                              <span className="tag tag-work">
+                                <CheckCircle2 size={12} /> Hoca Onaylı Video
+                              </span>
+                            ) : (
+                              <span className="tag tag-rest">
+                                <Cloud size={12} /> Hoca Onaylı (CDN: {m.id}.mp4)
+                              </span>
+                            );
+                          }
+                          if (rowOrigin === 'sample_demo') {
+                            return (
+                              <span
+                                className="tag tag-gold"
+                                title={
+                                  m.id === 'hang-power-clean'
+                                    ? 'Örnek dosya (hang_squat_clean.mp4) — hareket eşleşmesini hoca onayıyla doğrulayın'
+                                    : 'Örnek video (demo) — hoca onay sayısına dahil edilmez'
+                                }
+                              >
+                                <Video size={12} />{' '}
+                                {m.id === 'hang-power-clean'
+                                  ? 'Örnek Video · Hoca Onayı Bekler'
+                                  : 'Örnek Video (Demo)'}
+                              </span>
+                            );
+                          }
+                          return <span className="tag">Temsili Çizim</span>;
+                        })()}
 
                         <button
                           type="button"

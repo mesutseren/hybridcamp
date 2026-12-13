@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
@@ -14,12 +14,40 @@ function swBuildVersionPlugin(): Plugin {
     },
     closeBundle() {
       const swPath = resolve(outDir, 'sw.js');
-      if (!existsSync(swPath)) return;
       const version = `v-${Date.now().toString(36)}`;
-      const content = readFileSync(swPath, 'utf-8');
-      if (content.includes('__BUILD_VERSION__')) {
-        writeFileSync(swPath, content.replaceAll('__BUILD_VERSION__', version), 'utf-8');
+      if (existsSync(swPath)) {
+        const content = readFileSync(swPath, 'utf-8');
+        if (content.includes('__BUILD_VERSION__')) {
+          writeFileSync(swPath, content.replaceAll('__BUILD_VERSION__', version), 'utf-8');
+        }
       }
+
+      // Lazy JS/CSS chunk'larını tek tıkla "Salonda Çevrimdışı Hazırla" için listele (MP4 videolar hariç)
+      const assetsDir = resolve(outDir, 'assets');
+      const assetFiles = existsSync(assetsDir)
+        ? readdirSync(assetsDir)
+            .filter((name) => name.endsWith('.js') || name.endsWith('.css'))
+            .map((name) => `./assets/${name}`)
+        : [];
+
+      const precacheManifest = {
+        version,
+        files: [
+          './',
+          './index.html',
+          './manifest.webmanifest',
+          './icon-192.png',
+          './icon-512.png',
+          './apple-touch-icon.png',
+          ...assetFiles,
+        ],
+      };
+
+      writeFileSync(
+        resolve(outDir, 'precache-manifest.json'),
+        JSON.stringify(precacheManifest, null, 2),
+        'utf-8'
+      );
     },
   };
 }

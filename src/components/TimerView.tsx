@@ -44,7 +44,7 @@ type TimerPhase = 'idle' | 'prep' | 'work' | 'rest' | 'done';
 interface TimerViewProps {
   preset: TimerPresetPayload | null;
   preferences: UserPreferences;
-  onSaveQuickLog: (entry: Omit<WorkoutLogEntry, 'id'>) => void;
+  onSaveQuickLog: (entry: Omit<WorkoutLogEntry, 'id'>) => boolean | void;
   onLaunchMobility?: (routineId?: string) => void;
 }
 
@@ -207,6 +207,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   // Hızlı hareket/set arası dinlenme sayacı (For Time & AMRAP içinde opsiyonel)
   const [quickRestSec, setQuickRestSec] = useState<number | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [quickLogError, setQuickLogError] = useState<string | null>(null);
 
   const soundRef = useRef(preferences.soundEnabled);
   const voiceRef = useRef(voiceEnabled);
@@ -257,16 +258,26 @@ export const TimerView: React.FC<TimerViewProps> = ({
     };
   }, [mode, durationMin, roundsTotal, workSec, fixedWorkEnabled, restSec, emomIntervalSec, strengthRestSec]);
 
-  // Tam ekran modunda Escape ile çıkış
+  // Tam ekran modunda Escape ve telefon geri tuşu ile çıkış
   useEffect(() => {
     if (!isFullscreen) return;
+    window.history.pushState({ hcNav: true }, '');
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsFullscreen(false);
       }
     };
+    const handleBack = (event: Event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      setIsFullscreen(false);
+    };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('hybridcamp-back', handleBack);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('hybridcamp-back', handleBack);
+    };
   }, [isFullscreen]);
 
   const wakeLock = useWakeLock(isRunning && phase !== 'idle' && phase !== 'done');
@@ -882,7 +893,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       scoreText = `${Math.max(completedRounds, currentRound)}/${roundsTotal} Tur tamamlandı`;
     }
 
-    onSaveQuickLog({
+    const saved = onSaveQuickLog({
       workoutId: preset?.sourceWorkoutId ?? `timer-${Date.now()}`,
       workoutTitle: title,
       date: new Date().toISOString(),
@@ -898,6 +909,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
             : 'scaled',
       rpe: 8,
     });
+    if (saved === false) {
+      setQuickLogError('Cihaza kaydedilemedi (depolama dolu olabilir) — Günlükten tekrar dene.');
+      return;
+    }
+    setQuickLogError(null);
     setSavedNotice(true);
   };
 
@@ -1219,6 +1235,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 <button type="button" className="btn btn-primary" onClick={handleQuickLog}>
                   <BookmarkCheck size={16} /> Bu Sonucu Günlüğe Kaydet
                 </button>
+              )}
+              {quickLogError && (
+                <span className="tag tag-danger" role="alert">
+                  {quickLogError}
+                </span>
               )}
               {onLaunchMobility && (
                 <button

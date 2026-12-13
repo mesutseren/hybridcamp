@@ -1028,8 +1028,7 @@ const BASE_MOVEMENTS: Movement[] = [
     substitutions: [
       {
         reason: 'Bilek veya omuz hassasiyeti',
-        alternativeMovementId: 'push-press',
-        note: 'Parallette/dumbbell tutacakları kullan veya hafif dumbbell floor press yap.',
+        note: 'Bilekler düz kalacak şekilde parallette/dumbbell tutacakları kullan veya sırt üstü yerde hafif Dumbbell Floor Press (dirsekler gövdeden ~45° açık, üst kollar yere değince yukarı it) uygula.',
       },
     ],
   },

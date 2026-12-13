@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { MOVEMENTS } from './data/movements';
 import { WORKOUTS } from './data/workouts';
+import { classifyMovementVideoOrigin } from './config/media';
 import { storageRepository } from './storage/repository';
 import type {
   CoachVideoOverride,
@@ -159,16 +160,22 @@ export function App() {
   useEffect(() => {
     window.history.replaceState({ hcRoot: true }, '');
     const handlePopState = () => {
-      // 1) Alt bileşenlerde açık modal / detay / bottom sheet varsa önce onu kapat
+      // 1) Alt bileşenlerde açık modal / detay / bottom sheet / tam ekran varsa önce onu kapat
       const backEvent = new CustomEvent('hybridcamp-back', { cancelable: true });
       window.dispatchEvent(backEvent);
       if (backEvent.defaultPrevented) {
+        if (activeTabRef.current !== 'workouts' || inspectedMovementRef.current) {
+          window.history.pushState({ hcNav: true }, '');
+        }
         return;
       }
 
       // 2) Hareket detay modalı açıksa onu kapat
       if (inspectedMovementRef.current) {
         setInspectedMovement(null);
+        if (activeTabRef.current !== 'workouts') {
+          window.history.pushState({ hcNav: true }, '');
+        }
         return;
       }
 
@@ -179,6 +186,9 @@ export function App() {
         setInitialMobilityRoutineId(null);
         setActiveTab(prevTab);
         window.scrollTo({ top: 0 });
+        if (prevTab !== 'workouts') {
+          window.history.pushState({ hcNav: true, tab: prevTab }, '');
+        }
         return;
       }
 
@@ -209,8 +219,17 @@ export function App() {
   );
 
   const videosLinkedCount = useMemo(() => {
-    return allMovements.filter((m) => Boolean(coachVideos[m.id]?.videoUrl || m.media.videoUrl)).length;
-  }, [allMovements, coachVideos]);
+    return allMovements.filter(
+      (m) =>
+        classifyMovementVideoOrigin({
+          movementId: m.id,
+          overrideUrl: coachVideos[m.id]?.videoUrl,
+          overrideCoachNote: coachVideos[m.id]?.coachNote,
+          defaultMediaUrl: m.media.videoUrl,
+          mediaBaseUrl: preferences.mediaBaseUrl,
+        }) === 'coach_approved'
+    ).length;
+  }, [allMovements, coachVideos, preferences.mediaBaseUrl]);
 
   // Temayı HTML kök elementine uygula
   useEffect(() => {
@@ -277,16 +296,28 @@ export function App() {
     });
   };
 
-  const handleSaveLog = (entry: Omit<WorkoutLogEntry, 'id'>) => {
+  const handleSaveLog = (entry: Omit<WorkoutLogEntry, 'id'>): boolean => {
     const fullEntry: WorkoutLogEntry = {
       ...entry,
       id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     };
-    setLogs((prev) => {
-      const next = [fullEntry, ...prev];
-      storageRepository.saveLogs(next);
-      return next;
-    });
+    const nextWithoutFlag = [fullEntry, ...logs].map(({ persistFailed: _pf, ...rest }) => rest);
+    const saved = storageRepository.saveLogs(nextWithoutFlag);
+    if (saved) {
+      setLogs(nextWithoutFlag);
+      return true;
+    }
+    setLogs([{ ...fullEntry, persistFailed: true }, ...logs]);
+    return false;
+  };
+
+  const handleRetryPersistLogs = (): boolean => {
+    const cleaned = logs.map(({ persistFailed: _pf, ...rest }) => rest);
+    const saved = storageRepository.saveLogs(cleaned);
+    if (saved) {
+      setLogs(cleaned);
+    }
+    return saved;
   };
 
   const handleDeleteLog = (id: string) => {
@@ -662,6 +693,7 @@ export function App() {
                 onSavePersonalRecord={handleSavePersonalRecord}
                 onDeleteLog={handleDeleteLog}
                 onAddManualLog={handleSaveLog}
+                onRetryPersistLogs={handleRetryPersistLogs}
                 onImportComplete={handleReloadFromStorage}
               />
             )}
