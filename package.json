@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node -e \"import('node:fs').then(f=>f.rmSync('dist',{recursive:true,force:true}))\" && tsc -b && node pages-demo/stage.mjs && vite build --outDir dist/app",
+    "build": "node -e \"import('node:fs').then(f=>f.rmSync('dist',{recursive:true,force:true}))\" && tsc -b && node pages-demo/stage.mjs && vite build --outDir dist/hybridcamp_app",
     "build:source": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "node --test tests/integrity.test.mjs",

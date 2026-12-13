@@ -105,18 +105,20 @@ test('service worker preserves RehApp caches and skips video Range requests', ()
   assert.ok(sw.includes('PRECACHE_ALL'));
 });
 
-test('repository keeps backward-compatible wodforge_v1_ keys', () => {
+test('repository uses isolated hybridcamp_app_v1_ keys without wodforge_v1_', () => {
   const repo = read('src/storage/repository.ts');
+  assert.equal(repo.includes('wodforge_v1_'), false, 'Eski wodforge_v1_ öneki kaldırılmalı');
   for (const key of [
-    'wodforge_v1_preferences',
-    'wodforge_v1_logs',
-    'wodforge_v1_prs',
-    'wodforge_v1_custom_wods',
-    'wodforge_v1_coach_videos',
-    'wodforge_v1_custom_movements',
-    'wodforge_v1_program_progress',
-    'wodforge_v1_mobility_progress',
-    'wodforge_v1_personal_biometrics',
+    'hybridcamp_app_v1_preferences',
+    'hybridcamp_app_v1_logs',
+    'hybridcamp_app_v1_prs',
+    'hybridcamp_app_v1_custom_wods',
+    'hybridcamp_app_v1_coach_videos',
+    'hybridcamp_app_v1_demos_seeded',
+    'hybridcamp_app_v1_custom_movements',
+    'hybridcamp_app_v1_program_progress',
+    'hybridcamp_app_v1_mobility_progress',
+    'hybridcamp_app_v1_personal_biometrics',
   ]) {
     assert.ok(repo.includes(key), `Eksik localStorage anahtarı: ${key}`);
   }

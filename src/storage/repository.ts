@@ -19,17 +19,17 @@ import {
 } from '../config/media';
 
 const STORAGE_KEYS = {
-  preferences: 'wodforge_v1_preferences',
-  logs: 'wodforge_v1_logs',
-  prs: 'wodforge_v1_prs',
-  customWods: 'wodforge_v1_custom_wods',
-  coachVideos: 'wodforge_v1_coach_videos',
-  demosSeeded: 'wodforge_v1_demos_seeded',
-  customMovements: 'wodforge_v1_custom_movements',
-  programProgress: 'wodforge_v1_program_progress',
-  mobilityProgress: 'wodforge_v1_mobility_progress',
+  preferences: 'hybridcamp_app_v1_preferences',
+  logs: 'hybridcamp_app_v1_logs',
+  prs: 'hybridcamp_app_v1_prs',
+  customWods: 'hybridcamp_app_v1_custom_wods',
+  coachVideos: 'hybridcamp_app_v1_coach_videos',
+  demosSeeded: 'hybridcamp_app_v1_demos_seeded',
+  customMovements: 'hybridcamp_app_v1_custom_movements',
+  programProgress: 'hybridcamp_app_v1_program_progress',
+  mobilityProgress: 'hybridcamp_app_v1_mobility_progress',
   /** Yalnızca sporcunun kendi cihazında tutulan kişisel sensör / biyometrik verileri */
-  personalBiometrics: 'wodforge_v1_personal_biometrics',
+  personalBiometrics: 'hybridcamp_app_v1_personal_biometrics',
 } as const;
 
 const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
