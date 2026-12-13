@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#151311"/>
+  <polygon
+    points="256,52 428,150 428,362 256,460 84,362 84,150"
+    fill="#1d1a18"
+    stroke="#EAB308"
+    stroke-width="24"
+    stroke-linejoin="miter"
+  />
+  <polygon
+    points="256,86 398,166 398,346 256,426 114,346 114,166"
+    fill="none"
+    stroke="#39322e"
+    stroke-width="6"
+    stroke-linejoin="miter"
+  />
+  <!-- Çanakkale HYBRID CAMP H sütunları -->
+  <rect x="166" y="146" width="50" height="220" rx="8" fill="#F4F2EC"/>
+  <rect x="296" y="146" width="50" height="220" rx="8" fill="#F4F2EC"/>
+  <!-- Altın olimpik bar & plaka grubu -->
+  <rect x="108" y="248" width="14" height="16" rx="4" fill="#F4F2EC"/>
+  <rect x="390" y="248" width="14" height="16" rx="4" fill="#F4F2EC"/>
+  <rect x="120" y="242" width="272" height="28" rx="6" fill="#EAB308"/>
+  <!-- Sol plakalar -->
+  <rect x="120" y="206" width="24" height="100" rx="6" fill="#EAB308"/>
+  <rect x="148" y="220" width="12" height="72" rx="4" fill="#CA8A04"/>
+  <!-- Sağ plakalar -->
+  <rect x="352" y="220" width="12" height="72" rx="4" fill="#CA8A04"/>
+  <rect x="368" y="206" width="24" height="100" rx="6" fill="#EAB308"/>
+</svg>
