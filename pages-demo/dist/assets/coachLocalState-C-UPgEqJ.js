@@ -1,0 +1,1 @@
+function e(e,t,...n){return`hybrid-camp:coach-${e}:v1:${JSON.stringify([t,...n])}`}function t(e,t,n){try{let r=(n??localStorage).getItem(e);if(r===null)return{raw:r,value:void 0};let i=JSON.parse(r);if(i?.key===e&&t(i.value))return{raw:r,value:i.value}}catch{}return{issue:`Tarayıcıdaki kayıt okunamadı. Kayıt korundu.`}}export{t as n,e as t};

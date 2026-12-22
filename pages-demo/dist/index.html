@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="preload" href="./hybrid-camp-badge-192.png" as="image" fetchpriority="high" />
     <meta name="theme-color" content="#151311" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -14,15 +15,16 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
     <title>HYBRID CAMP — Fonksiyonel Antrenman, Kuvvet & Kondisyon Rehberi</title>
     <style>#salon-join-load-error button{color:#21120c;background:#ff683c;border:1px solid #ff683c}#salon-join-load-error button:focus-visible{outline-offset:2px;outline:2px solid #ff683c}</style>
     <script>
+      window.addEventListener('load', () => {
+        const fonts = document.createElement('link');
+        fonts.rel = 'stylesheet';
+        fonts.href = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';
+        document.head.append(fonts);
+      }, { once: true });
+
       (() => {
         const isSalonLink = () => window.location.hash.startsWith('#grup=');
         if (!isSalonLink()) return;
@@ -71,15 +73,20 @@
         window.addEventListener('load', () => window.requestAnimationFrame(showFallback), { once: true });
       })();
     </script>
-    <script type="module" crossorigin src="./assets/index-CAiCLzT8.js"></script>
+    <script type="module" crossorigin src="./assets/index-CSVtR8D0.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-BLXQ4ufn.js">
     <link rel="modulepreload" crossorigin href="./assets/vendor-react-D0RUMPTR.js">
-    <link rel="modulepreload" crossorigin href="./assets/movement-catalog-LQKfMTRB.js">
-    <link rel="modulepreload" crossorigin href="./assets/vendor-icons-BMZ9bYeX.js">
-    <link rel="modulepreload" crossorigin href="./assets/wod-catalog-D0R3TAu5.js">
-    <link rel="modulepreload" crossorigin href="./assets/technique-data-C7qol92t.js">
+    <link rel="modulepreload" crossorigin href="./assets/atlas-cards-MCo9v2GA.js">
+    <link rel="modulepreload" crossorigin href="./assets/movement-catalog-X52HyJ5k.js">
+    <link rel="modulepreload" crossorigin href="./assets/api-BhMRzunY.js">
+    <link rel="modulepreload" crossorigin href="./assets/createLucideIcon-BnpeBjZ6.js">
+    <link rel="modulepreload" crossorigin href="./assets/wod-catalog-CPa1Pclz.js">
+    <link rel="modulepreload" crossorigin href="./assets/programRules-CkzFb-xo.js">
     <link rel="modulepreload" crossorigin href="./assets/performanceSets-Ddwr7Qz7.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-DDvGxIdM.css">
+    <link rel="modulepreload" crossorigin href="./assets/units-c39_-e4X.js">
+    <link rel="modulepreload" crossorigin href="./assets/timerPlan-CbSlqlNh.js">
+    <link rel="modulepreload" crossorigin href="./assets/dailyWodLevels-RgZGaBdV.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-BK5pVs8k.css">
   </head>
   <body>
     <div id="root"></div>
